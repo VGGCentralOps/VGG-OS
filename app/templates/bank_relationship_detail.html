@@ -1,0 +1,254 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_fmt.html" import n, when %}
+{% block title %}{{ detail.bank.name }} · Bank relationships · VGG OS{% endblock %}
+{% block body %}
+{% set bank = detail.bank %}
+{% set pv = period_view %}
+{% set f = filters or {} %}
+{% set opts = filter_options or {} %}
+{% set as_at = pv.key if pv else 'last_30' %}
+<header class="page-head">
+  <div class="page-head-copy">
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <a href="/bank-relationships?as_at={{ as_at }}" data-prefetch>← Bank relationships</a>
+      <span aria-hidden="true">/</span>
+      <span>{{ bank.name }}</span>
+    </nav>
+    <h1>{{ bank.name }}</h1>
+    <p class="lead">Banking relationship for {% if active_entity %}{{ active_entity.name }}{% else %}the selected company{% endif %}. Select an account to open its detail page. Period: {{ pv.label if pv else "Last 30 days" }}.</p>
+  </div>
+  <div class="page-actions">
+    <form class="register-filters" method="get" action="/bank-relationships/{{ bank.slug }}" id="bank-detail-period">
+      <label>Bank
+        <select id="bank-switcher" data-bank-switcher aria-label="Switch bank">
+          {% for row in detail.all_banks %}
+          <option value="/bank-relationships/{{ row.slug }}?as_at={{ as_at }}" {% if row.name == bank.name %}selected{% endif %}>{{ row.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Period
+        <select name="as_at" data-filter-submit>
+          {% for key, label in as_of_choices %}
+          <option value="{{ key }}" {% if pv and pv.key == key %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <input type="hidden" name="company" value="{{ f.company or '' }}">
+      <input type="hidden" name="currency" value="{{ f.currency or '' }}">
+      <input type="hidden" name="status" value="{{ f.status or '' }}">
+      <input type="hidden" name="sync" value="{{ f.sync or '' }}">
+      <input type="hidden" name="q" value="{{ f.q or '' }}">
+    </form>
+    <a class="btn btn-secondary" href="/bank-accounts?as_at={{ as_at }}" data-prefetch>Register</a>
+    {% if can_export %}<a class="btn btn-secondary" href="/bank-accounts.csv">{{ icon('download') }}Export</a>{% endif %}
+  </div>
+</header>
+
+<section class="panel" aria-label="Bank overview">
+  <h2>Overview</h2>
+  <div class="status-grid">
+    <div class="status-tile tone-neutral">
+      <span class="label">Accounts</span>
+      <span class="note">At this institution</span>
+      <span class="value">{{ n(bank.accounts) }}</span>
+    </div>
+    <div class="status-tile tone-neutral">
+      <span class="label">Total balance (LCY)</span>
+      <span class="note">Sum of available book balances</span>
+      <span class="value">{{ bank.balance_text }}</span>
+    </div>
+    <div class="status-tile tone-neutral">
+      <span class="label">Share of company</span>
+      <span class="note">Of loaded company balance</span>
+      <span class="value">{{ bank.share_text }}</span>
+    </div>
+    <div class="status-tile tone-neutral">
+      <span class="label">Ledger entries</span>
+      <span class="note">Across accounts at this bank</span>
+      <span class="value">{{ n(bank.entries) }}</span>
+    </div>
+    <div class="status-tile tone-neutral">
+      <span class="label">Money in</span>
+      <span class="note">{{ pv.label if pv else "Last 30 days" }}</span>
+      <span class="value placeholder-value">{{ pv.money_in_text if pv else "0" }}</span>
+    </div>
+    <div class="status-tile tone-neutral">
+      <span class="label">Money out</span>
+      <span class="note">{{ pv.money_note if pv else "Not available until bank feeds are live" }}</span>
+      <span class="value placeholder-value">{{ pv.money_out_text if pv else "0" }}</span>
+    </div>
+  </div>
+  <div class="status-grid">
+    <div class="status-tile tone-ok">
+      <div>
+        <span class="label"><span class="dot dot-ok" aria-hidden="true"></span>Active</span>
+        <span class="note">Marked active in BC</span>
+      </div>
+      <span class="value">{{ n(bank.active) }}</span>
+    </div>
+    <div class="status-tile tone-warn">
+      <div>
+        <span class="label"><span class="dot dot-warn" aria-hidden="true"></span>Inactive</span>
+        <span class="note">Not marked active</span>
+      </div>
+      <span class="value">{{ n(bank.inactive) }}</span>
+    </div>
+    <div class="status-tile tone-info">
+      <div>
+        <span class="label"><span class="dot dot-info" aria-hidden="true"></span>Currencies</span>
+        <span class="note">Seen on accounts</span>
+      </div>
+      <span class="value">{{ bank.currencies|join(', ') if bank.currencies else '—' }}</span>
+    </div>
+  </div>
+</section>
+
+<section class="panel-white" aria-label="Companies">
+  <h2>Companies banking with {{ bank.name }}</h2>
+  {% if detail.companies %}
+  <div class="table-wrap mid">
+    <table class="data">
+      <thead>
+        <tr>
+          <th>Company</th>
+          <th class="num">Accounts</th>
+          <th class="num">Active</th>
+          <th class="num">Inactive</th>
+          <th>Currencies</th>
+          <th class="num">Balance (LCY)</th>
+          <th>Share of this bank</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in detail.companies %}
+        <tr>
+          <td><a class="table-link" href="/bank-accounts?company={{ row.name|urlencode }}&amp;as_at={{ as_at }}" data-prefetch>{{ row.name }}</a></td>
+          <td class="num">{{ n(row.accounts) }}</td>
+          <td class="num">{{ n(row.active) }}</td>
+          <td class="num">{{ n(row.inactive) }}</td>
+          <td>{{ row.currencies }}</td>
+          <td class="num tabular">{{ row.balance_text }}</td>
+          <td>
+            <div class="share-bar">
+              <span class="track"><span class="fill" data-share="{{ row.share }}"></span></span>
+              <span>{{ row.share_text }}</span>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">{{ icon('inbox') }}<p>No companies found for this bank.</p></div>
+  {% endif %}
+</section>
+
+<section class="panel-white" aria-label="Accounts">
+  <div class="panel-head">
+    <h2>Accounts at {{ bank.name }}</h2>
+  </div>
+  <form class="register-filters mb" method="get" action="/bank-relationships/{{ bank.slug }}" aria-label="Account filters">
+    <input type="hidden" name="as_at" value="{{ as_at }}">
+    <label class="search-field">Search
+      <input type="search" name="q" id="bank-detail-search" value="{{ f.q or '' }}" placeholder="Name, last digits or company" autocomplete="off">
+    </label>
+    <label>Company
+      <select name="company" data-filter-submit>
+        <option value="">All companies</option>
+        {% for item in opts.companies or [] %}
+        <option value="{{ item }}" {% if f.company == item %}selected{% endif %}>{{ item }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Currency
+      <select name="currency" data-filter-submit>
+        <option value="">All currencies</option>
+        {% for item in opts.currencies or [] %}
+        <option value="{{ item }}" {% if f.currency == item %}selected{% endif %}>{{ item }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Status
+      <select name="status" data-filter-submit>
+        <option value="">All statuses</option>
+        {% for item in opts.statuses or [] %}
+        <option value="{{ item }}" {% if f.status == item %}selected{% endif %}>{{ item }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Sync health
+      <select name="sync" data-filter-submit>
+        <option value="">All</option>
+        {% for item in opts.syncs or [] %}
+        <option value="{{ item }}" {% if f.sync == item %}selected{% endif %}>{{ item }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% if f.company or f.currency or f.status or f.sync or f.q %}
+    <a class="btn btn-secondary" href="/bank-relationships/{{ bank.slug }}?as_at={{ as_at }}">Clear</a>
+    {% endif %}
+  </form>
+  {% if detail.accounts %}
+  <div class="table-wrap tall">
+    <table class="data" id="bank-detail-table">
+      <thead>
+        <tr>
+          <th>Account name</th>
+          <th>Account number</th>
+          <th>Company</th>
+          <th>Type</th>
+          <th>Currency</th>
+          <th>Owner</th>
+          <th class="num">Balance</th>
+          <th>Status</th>
+          <th>Sync health</th>
+          <th>Last update</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in detail.accounts %}
+        {% set sync_ok = row.sync_status == 'Synced' %}
+        <tr data-search="{{ (row.bank_name ~ ' ' ~ row.account_display ~ ' ' ~ row.entity_name ~ ' ' ~ (row.accountable_owner or '') ~ ' ' ~ row.account_type)|lower }}">
+          <td><a class="table-link" href="/bank-accounts/{{ row.bank_account_id }}?as_at={{ as_at }}" data-prefetch>{{ row.bank_name }}</a></td>
+          <td class="mono small">{{ row.account_display }}</td>
+          <td>{{ row.entity_name }}</td>
+          <td>{{ row.account_type }}</td>
+          <td class="mono">{{ row.currency_code }}</td>
+          <td>{% if row.accountable_owner %}{{ row.accountable_owner }}{% else %}<span class="status-inline"><span class="dot dot-warn" aria-hidden="true"></span>Ungoverned</span>{% endif %}</td>
+          <td class="num tabular">{{ row.book_balance_text }}</td>
+          <td>
+            <span class="status-inline">
+              <span class="dot {% if row.lifecycle_status == 'Open' %}dot-ok{% else %}dot-warn{% endif %}" aria-hidden="true"></span>
+              {{ row.lifecycle_status }}
+            </span>
+          </td>
+          <td>
+            <span class="status-inline">
+              <span class="dot {% if sync_ok %}dot-ok{% elif row.sync_status == 'Partial' %}dot-info{% else %}dot-warn{% endif %}" aria-hidden="true"></span>
+              {{ row.sync_status }}
+            </span>
+          </td>
+          <td class="nowrap tabular">{{ when(row.last_update, false) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="panel-head">
+    <p class="table-note">
+      {% if f.company or f.currency or f.status or f.sync or f.q %}
+      {{ n(detail.accounts|length) }} {% if detail.accounts|length == 1 %}account matches{% else %}accounts match{% endif %} your filters.
+      {% else %}
+      {{ n(detail.accounts|length) }} accounts. Balances are closing balances in each account's own currency.
+      {% endif %}
+      Money in / out stay at 0 until bank activity feeds are live.
+    </p>
+    <a href="/bank-accounts?as_at={{ as_at }}" data-prefetch>See all accounts in the register</a>
+  </div>
+  {% else %}
+  <div class="empty">{{ icon('inbox') }}<p>{% if f.company or f.currency or f.status or f.sync or f.q %}No accounts match these filters. Clear a filter to see more.{% else %}No accounts at this bank.{% endif %}</p></div>
+  {% endif %}
+</section>
+{% endblock %}

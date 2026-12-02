@@ -2,102 +2,340 @@
 {% from "_icons.html" import icon %}
 {% from "_chip.html" import chip %}
 {% from "_fmt.html" import when, n %}
-{% block title %}Bank accounts · VGG OS{% endblock %}
+{% block title %}Bank accounts register · VGG OS{% endblock %}
 {% block body %}
 {% set no_feed = grouped["IN_BC_NO_FEED"] %}
 {% set no_register = grouped["FEED_WITHOUT_BC"] %}
 {% set stale = grouped["LINKED_STALE"] %}
-{% set open_total = (no_feed|length) + (no_register|length) + (stale|length) %}
-{% set with_entries = rows|selectattr("entries", "gt", 0)|list %}
+{% set ex = exceptions or {} %}
+{% set cov = coverage or {} %}
+{% set f = filters or {} %}
+{% set opts = filter_options or {} %}
+{% set pv = period_view %}
+{% set open_total = (ex.unlinked or 0) + (ex.unknown or 0) + (ex.stale or 0) + (ex.ungoverned or 0) + (ex.closed_with_balance or 0) %}
+{% set governed = (all_rows|length) - (ex.ungoverned or 0) if all_rows is defined else rows|length %}
+
 <header class="page-head">
-  <div>
-    <p class="eyebrow">Banks</p>
-    <h1>Bank accounts</h1>
-    <p class="lead">Register, Business Central book balance, and ledger activity.</p>
+  <div class="page-head-copy">
+    <h1>Bank accounts register</h1>
+    <p class="lead">Every subsidiary bank account, read from Business Central and TYMS. Select an account to see its owner, governance details and data route. Period: {{ pv.label if pv else "Last 30 days" }}.</p>
   </div>
   <div class="page-actions">
-    <a class="btn btn-secondary" href="/bank-movements" data-prefetch>{{ icon('movements') }}Movements</a>
+    <form class="register-filters" method="get" action="/bank-accounts" id="register-period">
+      <input type="hidden" name="bank" value="{{ f.bank or '' }}">
+      <input type="hidden" name="type" value="{{ f.account_type or '' }}">
+      <input type="hidden" name="status" value="{{ f.status or '' }}">
+      <input type="hidden" name="owner" value="{{ f.owner or '' }}">
+      <input type="hidden" name="currency" value="{{ f.currency or '' }}">
+      <input type="hidden" name="route" value="{{ f.route or '' }}">
+      <input type="hidden" name="sync" value="{{ f.sync or '' }}">
+      <input type="hidden" name="company" value="{{ f.company or '' }}">
+      <input type="hidden" name="q" value="{{ f.q or '' }}">
+      <label>Period
+        <select name="as_at" data-filter-submit>
+          {% for key, label in as_of_choices %}
+          <option value="{{ key }}" {% if pv and pv.key == key %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>From
+        <input type="date" name="from" value="{{ date_from or '' }}" data-filter-submit>
+      </label>
+      <label>To
+        <input type="date" name="to" value="{{ date_to or '' }}" data-filter-submit>
+      </label>
+    </form>
     {% if can_export %}<a class="btn btn-secondary" href="/bank-accounts.csv">{{ icon('download') }}Export</a>{% endif %}
+    <form method="post" action="/bank-accounts/check">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <button type="submit" class="btn btn-primary">Run daily check</button>
+    </form>
   </div>
 </header>
 
-<section class="kpis" aria-label="Register summary">
-  <div class="kpi tone-teal">
-    <span class="kpi-top"><span class="kpi-label">Accounts</span><span class="kpi-icon">{{ icon('bank') }}</span></span>
-    <span class="kpi-value">{{ n(rows|length) }}</span>
-  </div>
-  <div class="kpi tone-green">
-    <span class="kpi-top"><span class="kpi-label">With activity</span><span class="kpi-icon">{{ icon('movements') }}</span></span>
-    <span class="kpi-value">{{ n(with_entries|length) }}</span>
-  </div>
-  <div class="kpi tone-amber">
-    <span class="kpi-top"><span class="kpi-label">Open items</span><span class="kpi-icon">{{ icon('alert') }}</span></span>
-    <span class="kpi-value">{{ n(open_total) }}</span>
+<section class="panel" aria-label="Register overview">
+  <h2>Overview</h2>
+  <div class="status-grid">
+    <div class="status-tile tone-neutral">
+      <div>
+        <span class="label"><span class="dot dot-info" aria-hidden="true"></span>Accounts</span>
+        <span class="note">In the register for this company</span>
+      </div>
+      <span class="value">{{ n(all_rows|length if all_rows is defined else rows|length) }}</span>
+    </div>
+    <div class="status-tile tone-ok">
+      <div>
+        <span class="label"><span class="dot dot-ok" aria-hidden="true"></span>Governed</span>
+        <span class="note">Accountable owner assigned</span>
+      </div>
+      <span class="value">{{ n(governed) }}</span>
+    </div>
+    <div class="status-tile tone-info">
+      <div>
+        <span class="label"><span class="dot dot-info" aria-hidden="true"></span>Synced</span>
+        <span class="note">ERP list + route healthy</span>
+      </div>
+      <span class="value">{{ n(cov.synced_count or 0) }}</span>
+    </div>
+    <div class="status-tile {% if open_total %}tone-warn{% else %}tone-ok{% endif %}">
+      <div>
+        <span class="label"><span class="dot {% if open_total %}dot-warn{% else %}dot-ok{% endif %}" aria-hidden="true"></span>Open items</span>
+        <span class="note">Exceptions needing action</span>
+      </div>
+      <span class="value">{{ n(open_total) }}</span>
+    </div>
   </div>
 </section>
 
-<section class="card">
-  <div class="card-head">
-    <div class="card-title">{{ icon('bank') }}<div><h2>Register</h2><p class="meta">BC book balance, entries, and last posting date</p></div></div>
-    <form method="post" action="/bank-accounts/check">
-      <input type="hidden" name="csrf_token" value="{{ csrf }}">
-      <button type="submit" class="btn btn-secondary btn-small">Run daily check</button>
+{% if cov.by_type or cov.by_lifecycle or cov.by_route %}
+<section class="panel panel-tight" aria-label="Coverage by type and status">
+  <h2>Coverage</h2>
+  <div class="coverage-grid">
+    <div>
+      <h3 class="coverage-title">By type</h3>
+      <ul class="coverage-list">
+        {% for label, count in cov.by_type %}
+        <li><span>{{ label }}</span><span class="tabular">{{ n(count) }}</span></li>
+        {% else %}
+        <li class="muted">No types yet</li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div>
+      <h3 class="coverage-title">By status</h3>
+      <ul class="coverage-list">
+        {% for label, count in cov.by_lifecycle %}
+        <li><span>{{ label }}</span><span class="tabular">{{ n(count) }}</span></li>
+        {% else %}
+        <li class="muted">No statuses yet</li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div>
+      <h3 class="coverage-title">By data route</h3>
+      <ul class="coverage-list">
+        {% for label, count in cov.by_route %}
+        <li><span>{{ label }}</span><span class="tabular">{{ n(count) }}</span></li>
+        {% else %}
+        <li class="muted">No routes yet</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<section class="panel-white" aria-label="Accounts">
+  <div class="panel-head">
+    <h2>Accounts</h2>
+    <form class="register-filters" method="get" action="/bank-accounts" id="register-filters">
+      <input type="hidden" name="as_at" value="{{ pv.key if pv else 'last_30' }}">
+      <input type="hidden" name="from" value="{{ date_from or '' }}">
+      <input type="hidden" name="to" value="{{ date_to or '' }}">
+      <label class="search-field">Search
+        <input type="search" name="q" id="register-search" value="{{ f.q or '' }}" placeholder="Name, last digits, company, bank or owner" autocomplete="off">
+      </label>
+      <label>Company
+        <select name="company" data-filter-submit>
+          <option value="">All companies</option>
+          {% for item in opts.companies or [] %}
+          <option value="{{ item }}" {% if f.company == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Bank
+        <select name="bank" data-filter-submit>
+          <option value="">All banks</option>
+          {% for item in opts.banks or [] %}
+          <option value="{{ item }}" {% if f.bank == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Type
+        <select name="type" data-filter-submit>
+          <option value="">All</option>
+          {% for item in opts.types or [] %}
+          <option value="{{ item }}" {% if f.account_type == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Status
+        <select name="status" data-filter-submit>
+          <option value="">All</option>
+          {% for item in opts.statuses or [] %}
+          <option value="{{ item }}" {% if f.status == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Owner
+        <select name="owner" data-filter-submit>
+          <option value="">All</option>
+          <option value="(ungoverned)" {% if f.owner == '(ungoverned)' %}selected{% endif %}>Ungoverned</option>
+          {% for item in opts.owners or [] %}
+          <option value="{{ item }}" {% if f.owner == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Currency
+        <select name="currency" data-filter-submit>
+          <option value="">All</option>
+          {% for item in opts.currencies or [] %}
+          <option value="{{ item }}" {% if f.currency == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Route
+        <select name="route" data-filter-submit>
+          <option value="">All</option>
+          {% for item in opts.routes or [] %}
+          <option value="{{ item }}" {% if f.route == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Sync
+        <select name="sync" data-filter-submit>
+          <option value="">All</option>
+          {% for item in opts.syncs or [] %}
+          <option value="{{ item }}" {% if f.sync == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% if f.bank or f.account_type or f.status or f.owner or f.currency or f.route or f.sync or f.company or f.q %}
+      <a class="btn btn-secondary" href="/bank-accounts?as_at={{ pv.key if pv else 'last_30' }}">Clear</a>
+      {% endif %}
     </form>
   </div>
   {% if rows %}
   <div class="table-wrap tall">
-    <table class="data">
+    <table class="data" id="register-table">
       <thead>
         <tr>
-          <th>Owning entity</th><th>Account</th><th>Name</th><th>Currency</th>
-          <th class="num">BC balance</th><th>External id</th>
-          <th>Owner</th><th>Route</th><th>Link</th><th class="num">Entries</th><th>Last posted</th><th>Status</th>
+          <th>Account name</th>
+          <th>Account number</th>
+          <th>Company</th>
+          <th>Bank</th>
+          <th>Type</th>
+          <th>Currency</th>
+          <th>Owner</th>
+          <th class="num">BC balance</th>
+          <th>Status</th>
+          <th>Data route</th>
+          <th>Sync health</th>
+          <th>Last update</th>
         </tr>
       </thead>
       <tbody>
         {% for row in rows %}
-        <tr>
+        {% set sync_ok = row.sync_status == 'Synced' %}
+        <tr data-search="{{ (row.bank_name ~ ' ' ~ row.account_display ~ ' ' ~ row.account_number_masked ~ ' ' ~ row.entity_name ~ ' ' ~ row.bank_institution ~ ' ' ~ (row.accountable_owner or '') ~ ' ' ~ (row.bc_account_id or ''))|lower }}">
+          <td>
+            <a class="table-link" href="/bank-accounts/{{ row.bank_account_id }}" data-prefetch>{{ row.bank_name }}</a>
+          </td>
+          <td class="mono small">{{ row.account_display }}</td>
           <td>{{ row.entity_name }}</td>
-          <td class="mono">{{ row.account_display }}</td>
-          <td>{{ row.bank_name }}</td>
+          <td>{{ row.bank_institution }}</td>
+          <td>{{ row.account_type }}</td>
           <td class="mono">{{ row.currency_code }}</td>
+          <td>
+            {% if row.accountable_owner %}
+            {{ row.accountable_owner }}
+            {% else %}
+            <span class="status-inline"><span class="dot dot-warn" aria-hidden="true"></span>Ungoverned</span>
+            {% endif %}
+          </td>
           <td class="num tabular">{{ row.book_balance_text }}</td>
-          <td class="mono small">{{ row.bc_account_id }}</td>
-          <td class="muted">{{ row.accountable_owner or "—" }}</td>
-          <td>{{ chip('ready', row.data_route) }}</td>
-          <td>{{ chip('waiting', row.link_status) }}</td>
-          <td class="num"><a href="/bank-movements?account_id={{ row.bank_account_id }}">{{ n(row.entries) }}</a></td>
-          <td class="nowrap tabular">{{ when(row.last_posting_date, false) }}</td>
-          <td>{% if row.in_latest_bc_list %}Current{% else %}Missing from list{% endif %}{% if not row.active %} · blocked{% endif %}</td>
+          <td>
+            <span class="status-inline">
+              <span class="dot {% if row.lifecycle_status == 'Open' %}dot-ok{% elif row.lifecycle_status == 'Closed' %}dot-neutral{% else %}dot-warn{% endif %}" aria-hidden="true"></span>
+              {{ row.lifecycle_status }}
+            </span>
+          </td>
+          <td>{{ row.route_status }}</td>
+          <td>
+            <span class="status-inline">
+              <span class="dot {% if sync_ok %}dot-ok{% elif row.sync_status == 'Partial' %}dot-info{% else %}dot-warn{% endif %}" aria-hidden="true"></span>
+              {{ row.sync_status }}
+            </span>
+          </td>
+          <td class="nowrap tabular">{{ when(row.last_update, false) }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+  <p class="table-note" id="register-count">{{ n(rows|length) }} account{% if rows|length != 1 %}s{% endif %} shown. Balances are Business Central book balances.</p>
   {% else %}
-  <div class="empty">{{ icon('inbox') }}<p>No bank accounts are loaded.</p></div>
+  <div class="empty">{{ icon('inbox') }}<p>{% if all_rows %}No accounts match these filters. Clear a filter to see more.{% else %}No bank accounts are loaded.{% endif %}</p></div>
   {% endif %}
 </section>
 
-<div class="grid-2">
+<section class="panel" aria-labelledby="ex-h">
+  <h2 id="ex-h">Exceptions needing action</h2>
+  <div class="exception-grid">
+    <div class="exception-tile status-tile tone-err">
+      <span>
+        <span class="label"><span class="dot dot-err" aria-hidden="true"></span>Dormant</span>
+        <span class="note">Not calculated until bank activity feeds are live</span>
+      </span>
+      <span class="value">0</span>
+    </div>
+    <a class="exception-tile status-tile tone-warn" href="/bank-accounts?status=Closed">
+      <span>
+        <span class="label"><span class="dot dot-warn" aria-hidden="true"></span>Inactive</span>
+        <span class="note">Closed or not marked active in the ERP</span>
+      </span>
+      <span class="value">{{ n((all_rows|rejectattr('active')|list|length) if all_rows is defined else 0) }}</span>
+    </a>
+    <a class="exception-tile status-tile tone-info" href="/bank-accounts?route=Awaiting+route">
+      <span>
+        <span class="label"><span class="dot dot-info" aria-hidden="true"></span>Unlinked</span>
+        <span class="note">In the ERP, no working data route</span>
+      </span>
+      <span class="value">{{ n(ex.unlinked or 0) }}</span>
+    </a>
+    <a class="exception-tile status-tile tone-err" href="#tasks-no-register">
+      <span>
+        <span class="label"><span class="dot dot-err" aria-hidden="true"></span>Unknown</span>
+        <span class="note">Bank data, no ERP record</span>
+      </span>
+      <span class="value">{{ n(ex.unknown or 0) }}</span>
+    </a>
+    <a class="exception-tile status-tile tone-warn" href="/bank-accounts?sync=Failed">
+      <span>
+        <span class="label"><span class="dot dot-warn" aria-hidden="true"></span>Stale</span>
+        <span class="note">No new data / needs re-authorisation</span>
+      </span>
+      <span class="value">{{ n(ex.stale or 0) }}</span>
+    </a>
+    <a class="exception-tile status-tile tone-neutral" href="/bank-accounts?owner=(ungoverned)">
+      <span>
+        <span class="label"><span class="dot dot-neutral" aria-hidden="true"></span>Ungoverned</span>
+        <span class="note">No accountable owner</span>
+      </span>
+      <span class="value">{{ n(ex.ungoverned or 0) }}</span>
+    </a>
+  </div>
+</section>
+
+<div class="grid-2" id="tasks-no-feed">
   <section class="card">
-    <div class="card-head"><div class="card-title">{{ icon('alert') }}<h2>In register, no feed</h2></div><span class="count{% if no_feed %} is-hot{% endif %}">{{ no_feed|length }}</span></div>
+    <div class="card-head"><div class="card-title">{{ icon('alert') }}<h2>Unlinked</h2></div><span class="count{% if no_feed %} is-hot{% endif %}">{{ no_feed|length }}</span></div>
     <div class="card-body">
       {% if no_feed %}
       <ul class="list-plain">{% for task in no_feed %}<li>{{ chip('waiting', 'Open') }}<span class="grow">{{ task.detail }}</span></li>{% endfor %}</ul>
       {% else %}<p class="empty-inline">None.</p>{% endif %}
     </div>
   </section>
-  <section class="card">
-    <div class="card-head"><div class="card-title">{{ icon('alert') }}<h2>Feed without register</h2></div><span class="count{% if no_register %} is-hot{% endif %}">{{ no_register|length }}</span></div>
+  <section class="card" id="tasks-no-register">
+    <div class="card-head"><div class="card-title">{{ icon('alert') }}<h2>Unknown</h2></div><span class="count{% if no_register %} is-hot{% endif %}">{{ no_register|length }}</span></div>
     <div class="card-body">
       {% if no_register %}
       <ul class="list-plain">{% for task in no_register %}<li>{{ chip('attention', 'Open') }}<span class="grow">{{ task.detail }}{% if task.feed_reference %} <code>{{ task.feed_reference }}</code>{% endif %}</span></li>{% endfor %}</ul>
       {% else %}<p class="empty-inline">None.</p>{% endif %}
     </div>
   </section>
-  <section class="card">
-    <div class="card-head"><div class="card-title">{{ icon('clock') }}<h2>Linked but stale</h2></div><span class="count{% if stale %} is-hot{% endif %}">{{ stale|length }}</span></div>
+  <section class="card" id="tasks-stale">
+    <div class="card-head"><div class="card-title">{{ icon('clock') }}<h2>Stale</h2></div><span class="count{% if stale %} is-hot{% endif %}">{{ stale|length }}</span></div>
     <div class="card-body">
       {% if stale %}
       <ul class="list-plain">{% for task in stale %}<li>{{ chip('waiting', 'Open') }}<span class="grow">{{ task.detail }}</span></li>{% endfor %}</ul>
@@ -107,9 +345,10 @@
   <section class="card">
     <div class="card-head"><div class="card-title">{{ icon('shield') }}<h2>Dormancy</h2></div></div>
     <div class="card-body">
-      <p class="empty-inline">No account is flagged dormant.</p>
+      <p class="empty-inline">Dormancy is not calculated until bank activity feeds are live.</p>
       {% if rule %}<p class="muted small mt">Rule stored for group default{% if not rule.enabled %} · currently off{% endif %}.</p>{% endif %}
     </div>
   </section>
 </div>
+
 {% endblock %}

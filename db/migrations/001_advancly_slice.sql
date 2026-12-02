@@ -56,16 +56,20 @@ COMMENT ON TABLE finance.bank_account_secret IS 'Full bank identifiers. Register
 
 CREATE TABLE finance.bank_account_governance (
   bank_account_id bigint PRIMARY KEY REFERENCES finance.bank_account(id),
-  bc_account_id text NOT NULL UNIQUE,
+  entity_id bigint NOT NULL,
+  bc_account_id text NOT NULL,
   accountable_owner text,
   data_route text NOT NULL DEFAULT 'UNASSIGNED' CHECK (data_route IN ('UNASSIGNED','MONO','STATEMENT_FILE')),
   link_status text NOT NULL DEFAULT 'NO_FEED' CHECK (link_status IN ('NO_FEED','LINKED','STALE')),
   in_latest_bc_list boolean NOT NULL DEFAULT true,
+  UNIQUE (bank_account_id, entity_id),
+  UNIQUE (entity_id, bc_account_id),
+  FOREIGN KEY (bank_account_id, entity_id) REFERENCES finance.bank_account(id, entity_id),
   CHECK (accountable_owner IS NULL OR length(btrim(accountable_owner)) > 0),
   CHECK (link_status = 'NO_FEED' OR data_route <> 'UNASSIGNED')
 );
 
-COMMENT ON TABLE finance.bank_account_governance IS 'Application fields keyed to the Business Central account id. The account record stays in Business Central. Owner stays empty until a person is named.';
+COMMENT ON TABLE finance.bank_account_governance IS 'Application fields keyed to the Business Central account id within one entity. BC bank numbers repeat across companies. Owner stays empty until a person is named.';
 
 CREATE TABLE finance.bank_dormancy_rule (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

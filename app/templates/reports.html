@@ -7,34 +7,40 @@
 {% set published = rows|selectattr("catalogue_status", "equalto", "PUBLISHED")|list %}
 {% set pending = rows|rejectattr("catalogue_status", "equalto", "PUBLISHED")|list %}
 <header class="page-head">
-  <div>
-    <p class="eyebrow">Finance</p>
+  <div class="page-head-copy">
     <h1>Reports</h1>
     <p class="lead">Catalogue of named management and operating reports.</p>
   </div>
   <div class="page-actions">
-    <a class="btn btn-secondary btn-small" href="/repositories" data-prefetch>{{ icon('folder') }}Library files</a>
+    <a class="btn btn-secondary" href="/repositories" data-prefetch>{{ icon('folder') }}Library files</a>
   </div>
 </header>
 
-<section class="kpis" aria-label="Catalogue summary">
-  <div class="kpi tone-blue">
-    <span class="kpi-top"><span class="kpi-label">Reports</span><span class="kpi-icon">{{ icon('list') }}</span></span>
-    <span class="kpi-value">{{ rows|length }}</span>
-  </div>
-  <div class="kpi tone-green">
-    <span class="kpi-top"><span class="kpi-label">Published</span><span class="kpi-icon">{{ icon('check') }}</span></span>
-    <span class="kpi-value">{{ published|length }}</span>
-  </div>
-  <div class="kpi tone-amber">
-    <span class="kpi-top"><span class="kpi-label">Pending</span><span class="kpi-icon">{{ icon('clock') }}</span></span>
-    <span class="kpi-value">{{ pending|length }}</span>
+<section class="panel" aria-label="Catalogue summary">
+  <h2>Overview</h2>
+  <div class="status-grid">
+    <div class="status-tile tone-neutral">
+      <span class="label">Reports</span>
+      <span class="note">In the catalogue</span>
+      <span class="value">{{ rows|length }}</span>
+    </div>
+    <div class="status-tile tone-ok">
+      <span class="label"><span class="dot dot-ok" aria-hidden="true"></span>Published</span>
+      <span class="note">Ready names</span>
+      <span class="value">{{ published|length }}</span>
+    </div>
+    <div class="status-tile tone-warn">
+      <span class="label"><span class="dot dot-warn" aria-hidden="true"></span>Pending</span>
+      <span class="note">Not yet published</span>
+      <span class="value">{{ pending|length }}</span>
+    </div>
   </div>
 </section>
 
-<section class="card">
-  <div class="card-head">
-    <div class="card-title">{{ icon('list') }}<div><h2>Catalogue</h2><p class="meta">From the SQL pack report register</p></div></div>
+<section class="panel-white" aria-label="Catalogue">
+  <div class="panel-head">
+    <h2>Catalogue</h2>
+    <p class="meta">From the SQL pack report register</p>
   </div>
   {% if rows %}
   <div class="table-wrap tall">

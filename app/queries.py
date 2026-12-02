@@ -1,4 +1,4 @@
-"""Read queries for the screens. The default register does not select bank account secrets or raw payloads."""
+"""Read queries for the screens. Full account numbers stay out of templates unless unmask/reveal is authorised."""
 
 from __future__ import annotations
 
@@ -7,22 +7,91 @@ from calendar import monthrange
 from datetime import date
 from decimal import Decimal
 
-from app.constants import ADVANCLY_ENTITY_CODE
+from app.constants import ADVANCLY_ENTITY_CODE, GROUP_ENTITY_CODE
+from app.masking import mask_account_number
 from app.money import money_text
 from app.trial_balance import merge_trial_balance
 
+# BC bankAccounts often put the bank in `name` (e.g. "Zenith - NGN"), not bankName.
+_BANK_INSTITUTION_HINTS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("First Bank", ("fbn", "first bank", "firstbank")),
+    ("Zenith Bank", ("zenith",)),
+    ("Providus Bank", ("providus",)),
+    ("Wema Bank", ("wema",)),
+    ("Moniepoint", ("moniepoint",)),
+    ("Access Bank", ("access",)),
+    ("GTBank", ("gtbank", "gtb", "guaranty")),
+    ("UBA", ("uba", "united bank")),
+    ("Sterling Bank", ("sterling",)),
+    ("Polaris Bank", ("polaris",)),
+    ("World Wide Bank", ("world wide", "worldwide")),
+    ("Stanbic IBTC", ("stanbic", "ibtc")),
+    ("Fidelity Bank", ("fidelity",)),
+    ("Union Bank", ("union bank",)),
+    ("Keystone Bank", ("keystone",)),
+    ("EcoBank", ("ecobank", "eco bank")),
+)
+
+
+def is_group_scope(entity_code: str | None) -> bool:
+    return entity_code in (None, "", GROUP_ENTITY_CODE, "ALL", "GROUP")
+
+
+def infer_bank_institution(bank_name: str | None) -> str | None:
+    """Derive a register institution from the BC account name when bankName is absent."""
+    raw = (bank_name or "").strip()
+    if not raw or raw.lower() in {"(not supplied)", "n/a", "none", "-"}:
+        return None
+    lower = raw.lower()
+    for label, needles in _BANK_INSTITUTION_HINTS:
+        if any(needle in lower for needle in needles):
+            return label
+    if " - " in raw:
+        left = raw.split(" - ", 1)[0].strip()
+        if left and not left.replace(" ", "").isdigit():
+            return left
+    return raw
+
+# Join the secret so SEC-03 can remask to first+last two digits. Full number is only returned when unmask=True.
+# UNMASKED_REGISTER_SQL is the same SQL; unmask is applied in Python after fetch.
 REGISTER_SQL = """
 SELECT a.id AS bank_account_id,
        e.name AS entity_name,
-       a.account_display,
+       a.account_display AS stored_display,
+       sec.bank_account_number AS full_account_number,
        a.currency_code,
        a.bank_name,
        a.active,
+       a.bank_institution AS stored_institution,
+       a.account_type AS stored_account_type,
+       a.purpose AS stored_purpose,
        g.bc_account_id,
        g.accountable_owner,
        g.data_route,
        g.link_status,
        g.in_latest_bc_list,
+       NULLIF(BTRIM(COALESCE(
+         a.bank_institution,
+         m.payload->>'bankName',
+         m.payload->>'BankName',
+         m.payload->>'bank',
+         m.payload->>'financialInstitution',
+         NULLIF(a.bank_name, '(not supplied)'),
+         ''
+       )), '') AS bank_institution,
+       NULLIF(BTRIM(COALESCE(
+         a.account_type,
+         m.payload->>'accountType',
+         m.payload->>'bankAccountType',
+         m.payload->>'type',
+         ''
+       )), '') AS account_type,
+       NULLIF(BTRIM(COALESCE(
+         a.purpose,
+         m.payload->>'purpose',
+         m.payload->>'accountPurpose',
+         ''
+       )), '') AS purpose,
        CASE
          WHEN NULLIF(BTRIM(m.payload->>'balance'), '') IS NULL THEN NULL
          ELSE (m.payload->>'balance')::numeric
@@ -34,6 +103,7 @@ SELECT a.id AS bank_account_id,
 FROM finance.bank_account a
 JOIN core.entity e ON e.id = a.entity_id
 JOIN finance.bank_account_governance g ON g.bank_account_id = a.id
+LEFT JOIN finance.bank_account_secret sec ON sec.bank_account_id = a.id
 LEFT JOIN finance.bank_book_mapping map ON map.bank_account_id = a.id
 LEFT JOIN finance.bc_master_record m
   ON m.company_id = map.company_id
@@ -43,19 +113,253 @@ LEFT JOIN finance.bc_master_record m
 WHERE e.code = %s
 ORDER BY a.bank_name, g.bc_account_id
 """
+UNMASKED_REGISTER_SQL = REGISTER_SQL
 
-UNMASKED_REGISTER_SQL = """
+RUN_SQL = """
+SELECT r.id, r.status, r.started_at, r.finished_at, r.rows_read, r.rows_accepted, r.rows_rejected,
+       r.error_summary, r.checkpoint_before, r.checkpoint_after, s.endpoint_code, s.committed_checkpoint,
+       e.name AS company_name
+FROM source.ingestion_run r
+LEFT JOIN source.sync_stream s ON s.id = r.stream_id
+LEFT JOIN source.company c ON c.id = s.company_id
+LEFT JOIN core.entity e ON e.id = c.entity_id
+ORDER BY r.id DESC
+LIMIT 80
+"""
+
+
+def _has_bank_ledger(conn) -> bool:
+    row = conn.execute("SELECT to_regclass('finance.bank_ledger_entry') IS NOT NULL AS ok").fetchone()
+    return bool(row and row["ok"])
+
+
+def _has_bank_prd_columns(conn) -> bool:
+    row = conn.execute(
+        """
+        SELECT EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'finance' AND table_name = 'bank_account' AND column_name = 'bank_institution'
+        ) AS ok
+        """
+    ).fetchone()
+    return bool(row and row["ok"])
+
+
+def _route_label(data_route: str | None, link_status: str | None) -> str:
+    route = (data_route or "UNASSIGNED").upper()
+    link = (link_status or "NO_FEED").upper()
+    if route == "UNASSIGNED" or link == "NO_FEED":
+        return "Awaiting route"
+    if route == "STATEMENT_FILE":
+        return "Statement route"
+    if link == "STALE":
+        return "Needs re-authorisation"
+    if link == "LINKED":
+        return "Linked"
+    return "Unlinked"
+
+
+def _sync_status(row: dict) -> str:
+    """P1/P2a sync labels (SYN-02). Before Mono balances, derive from ERP list + route."""
+    if not row.get("in_latest_bc_list"):
+        return "Failed"
+    route = (row.get("data_route") or "UNASSIGNED").upper()
+    link = (row.get("link_status") or "NO_FEED").upper()
+    if route == "UNASSIGNED" or link == "NO_FEED":
+        return "Partial"
+    if link == "STALE":
+        return "Failed"
+    if link == "LINKED" or route == "STATEMENT_FILE":
+        return "Synced"
+    return "Partial"
+
+
+def _lifecycle_status(row: dict) -> str:
+    if not row.get("active"):
+        return "Closed"
+    if not row.get("in_latest_bc_list"):
+        return "Missing from ERP list"
+    return "Open"
+
+
+def _normalize_account_type(value: str | None, currency_code: str | None = None) -> str:
+    """REG-04: current, savings, domiciliary, fixed deposit, other."""
+    raw = (value or "").strip().lower()
+    currency = (currency_code or "").strip().upper()
+    name_hint = raw
+    if not raw and currency and currency not in {"NGN", ""}:
+        return "Domiciliary"
+    if "domicil" in name_hint or "foreign" in name_hint or name_hint in {"usd", "gbp", "eur"}:
+        return "Domiciliary"
+    if "fixed" in name_hint or ("deposit" in name_hint and "domicil" not in name_hint) or "term" in name_hint:
+        return "Fixed deposit"
+    if "saving" in name_hint:
+        return "Savings"
+    if "current" in name_hint or "checking" in name_hint or "operating" in name_hint or "collect" in name_hint or "payroll" in name_hint or "salary" in name_hint:
+        return "Current"
+    if raw in {"other", "others"}:
+        return "Other"
+    if not raw:
+        return "Other"
+    return value.strip() if value and value.strip() else "Other"
+
+
+def _decorate_register_row(row: dict, activity: dict, *, unmask: bool = False) -> dict:
+    found = activity.get(row["bank_account_id"])
+    row["entries"] = int(found["entries"]) if found else 0
+    row["last_posting_date"] = found["last_posting_date"] if found else None
+    balance = row.get("book_balance")
+    if balance is not None and not isinstance(balance, Decimal):
+        balance = Decimal(str(balance))
+        row["book_balance"] = balance
+    row["book_balance_text"] = money_text(balance)
+    balance_lcy = row.get("book_balance_lcy")
+    if balance_lcy is not None and not isinstance(balance_lcy, Decimal):
+        balance_lcy = Decimal(str(balance_lcy))
+        row["book_balance_lcy"] = balance_lcy
+    row["book_balance_lcy_text"] = money_text(balance_lcy)
+
+    full = row.pop("full_account_number", None) or None
+    stored = row.pop("stored_display", None) or row.get("account_display")
+    if unmask and full:
+        row["account_display"] = full
+        row["account_number_full"] = full
+    else:
+        row["account_display"] = mask_account_number(full) or stored or "—"
+        row["account_number_full"] = None
+    row["account_number_masked"] = mask_account_number(full) or stored or "—"
+
+    institution = row.get("bank_institution") or row.pop("stored_institution", None)
+    if not institution:
+        institution = infer_bank_institution(row.get("bank_name"))
+    row["bank_institution"] = institution or "Unspecified institution"
+    row.pop("stored_institution", None)
+    raw_type = row.get("account_type") or row.pop("stored_account_type", None)
+    row.pop("stored_account_type", None)
+    # Prefer explicit type; else infer domiciliary from currency / name keywords.
+    inferred_from_name = None
+    bank_name_l = (row.get("bank_name") or "").lower()
+    if any(token in bank_name_l for token in ("payroll", "salary", "operating", "collect")):
+        inferred_from_name = "Current"
+    row["account_type"] = _normalize_account_type(
+        raw_type or inferred_from_name,
+        row.get("currency_code"),
+    )
+    row["purpose"] = row.get("purpose") or row.pop("stored_purpose", None) or "—"
+    row.pop("stored_purpose", None)
+
+    row["lifecycle_status"] = _lifecycle_status(row)
+    row["route_status"] = _route_label(row.get("data_route"), row.get("link_status"))
+    row["sync_status"] = _sync_status(row)
+    # Activity from the bank is Future (DOR-*). Until then show Not provided by bank.
+    row["activity_status"] = "Not provided by bank"
+    row["governance_status"] = "Governed" if row.get("accountable_owner") else "Ungoverned"
+    row["exception_bucket"] = _exception_bucket(row)
+    row["last_update"] = row.get("last_posting_date")
+    return row
+
+
+def _exception_bucket(row: dict) -> str | None:
+    """GRP-03 buckets used by exception tiles (filter links)."""
+    if row.get("governance_status") == "Ungoverned":
+        return "ungoverned"
+    route = row.get("route_status") or ""
+    sync = row.get("sync_status") or ""
+    if route in ("Awaiting route", "Unlinked"):
+        return "unlinked"
+    if sync == "Failed" and route == "Needs re-authorisation":
+        return "stale"
+    if row.get("lifecycle_status") == "Closed":
+        bal = row.get("book_balance") or row.get("book_balance_lcy")
+        if bal:
+            return "closed_with_balance"
+    if sync == "Failed":
+        return "stale"
+    return None
+
+
+def exception_counts(rows: list[dict], tasks: list[dict] | None = None) -> dict:
+    """Counts for exception tiles: Unlinked, Unknown, Stale, Ungoverned, Closed with balance."""
+    counts = {
+        "unlinked": 0,
+        "unknown": 0,
+        "stale": 0,
+        "ungoverned": 0,
+        "closed_with_balance": 0,
+    }
+    for row in rows:
+        bucket = row.get("exception_bucket")
+        if bucket == "ungoverned":
+            counts["ungoverned"] += 1
+            # Ungoverned still contributes to route exceptions when awaiting route.
+            if (row.get("route_status") or "") in ("Awaiting route", "Unlinked"):
+                counts["unlinked"] += 1
+            continue
+        if bucket and bucket in counts:
+            counts[bucket] += 1
+    if tasks:
+        counts["unknown"] = sum(1 for t in tasks if t.get("mismatch_code") == "FEED_WITHOUT_BC")
+        # Prefer mismatch task count for stale when present.
+        stale_tasks = sum(1 for t in tasks if t.get("mismatch_code") == "LINKED_STALE")
+        if stale_tasks:
+            counts["stale"] = stale_tasks
+        no_feed = sum(1 for t in tasks if t.get("mismatch_code") == "IN_BC_NO_FEED")
+        if no_feed:
+            counts["unlinked"] = max(counts["unlinked"], no_feed)
+    return counts
+
+
+def _ledger_activity(conn) -> dict:
+    if not _has_bank_ledger(conn):
+        return {}
+    return {
+        row["bank_account_id"]: row
+        for row in conn.execute(
+            """
+            SELECT bank_account_id, COUNT(*) AS entries, MAX(posting_date) AS last_posting_date
+            FROM finance.bank_ledger_entry
+            WHERE bank_account_id IS NOT NULL AND NOT source_deleted
+            GROUP BY bank_account_id
+            """
+        ).fetchall()
+    }
+
+
+_REGISTER_SQL_LEGACY = """
 SELECT a.id AS bank_account_id,
        e.name AS entity_name,
-       COALESCE(sec.bank_account_number, a.account_display) AS account_display,
+       a.account_display AS stored_display,
+       sec.bank_account_number AS full_account_number,
        a.currency_code,
        a.bank_name,
        a.active,
+       NULL::text AS stored_institution,
+       NULL::text AS stored_account_type,
+       NULL::text AS stored_purpose,
        g.bc_account_id,
        g.accountable_owner,
        g.data_route,
        g.link_status,
        g.in_latest_bc_list,
+       NULLIF(BTRIM(COALESCE(
+         m.payload->>'bankName',
+         m.payload->>'BankName',
+         m.payload->>'bank',
+         m.payload->>'financialInstitution',
+         NULLIF(a.bank_name, '(not supplied)'),
+         ''
+       )), '') AS bank_institution,
+       NULLIF(BTRIM(COALESCE(
+         m.payload->>'accountType',
+         m.payload->>'bankAccountType',
+         m.payload->>'type',
+         ''
+       )), '') AS account_type,
+       NULLIF(BTRIM(COALESCE(
+         m.payload->>'purpose',
+         m.payload->>'accountPurpose',
+         ''
+       )), '') AS purpose,
        CASE
          WHEN NULLIF(BTRIM(m.payload->>'balance'), '') IS NULL THEN NULL
          ELSE (m.payload->>'balance')::numeric
@@ -78,55 +382,282 @@ WHERE e.code = %s
 ORDER BY a.bank_name, g.bc_account_id
 """
 
-RUN_SQL = """
-SELECT r.id, r.status, r.started_at, r.finished_at, r.rows_read, r.rows_accepted, r.rows_rejected,
-       r.error_summary, r.checkpoint_before, r.checkpoint_after, s.endpoint_code, s.committed_checkpoint,
-       e.name AS company_name
-FROM source.ingestion_run r
-LEFT JOIN source.sync_stream s ON s.id = r.stream_id
-LEFT JOIN source.company c ON c.id = s.company_id
-LEFT JOIN core.entity e ON e.id = c.entity_id
-ORDER BY r.id DESC
-LIMIT 80
-"""
+
+def _register_sql(conn) -> str:
+    return REGISTER_SQL if _has_bank_prd_columns(conn) else _REGISTER_SQL_LEGACY
 
 
-def _has_bank_ledger(conn) -> bool:
-    row = conn.execute("SELECT to_regclass('finance.bank_ledger_entry') IS NOT NULL AS ok").fetchone()
-    return bool(row and row["ok"])
+def _fetch_register_rows(conn, entity_code: str | None) -> list:
+    sql = _register_sql(conn)
+    if is_group_scope(entity_code):
+        sql = sql.replace("WHERE e.code = %s", "WHERE TRUE")
+        return conn.execute(sql).fetchall()
+    return conn.execute(sql, (entity_code,)).fetchall()
 
 
-def register_rows(conn, entity_code: str = ADVANCLY_ENTITY_CODE, unmask: bool = False) -> list[dict]:
-    statement = UNMASKED_REGISTER_SQL if unmask else REGISTER_SQL
-    rows = conn.execute(statement, (entity_code,)).fetchall()
-    activity = {}
-    if _has_bank_ledger(conn):
-        activity = {
-            row["bank_account_id"]: row
-            for row in conn.execute(
-                """
-                SELECT bank_account_id, COUNT(*) AS entries, MAX(posting_date) AS last_posting_date
-                FROM finance.bank_ledger_entry
-                WHERE bank_account_id IS NOT NULL AND NOT source_deleted
-                GROUP BY bank_account_id
-                """
-            ).fetchall()
-        }
+def register_rows(conn, entity_code: str | None = ADVANCLY_ENTITY_CODE, unmask: bool = False) -> list[dict]:
+    rows = _fetch_register_rows(conn, entity_code)
+    activity = _ledger_activity(conn)
+    return [_decorate_register_row(row, activity, unmask=unmask) for row in rows]
+
+
+def register_row(
+    conn,
+    bank_account_id: int,
+    entity_code: str | None = ADVANCLY_ENTITY_CODE,
+    unmask: bool = False,
+) -> dict | None:
+    rows = _fetch_register_rows(conn, entity_code)
+    activity = _ledger_activity(conn)
     for row in rows:
-        found = activity.get(row["bank_account_id"])
-        row["entries"] = int(found["entries"]) if found else 0
-        row["last_posting_date"] = found["last_posting_date"] if found else None
-        balance = row.get("book_balance")
-        if balance is not None and not isinstance(balance, Decimal):
-            balance = Decimal(str(balance))
-            row["book_balance"] = balance
-        row["book_balance_text"] = money_text(balance)
-        balance_lcy = row.get("book_balance_lcy")
-        if balance_lcy is not None and not isinstance(balance_lcy, Decimal):
-            balance_lcy = Decimal(str(balance_lcy))
-            row["book_balance_lcy"] = balance_lcy
-        row["book_balance_lcy_text"] = money_text(balance_lcy)
-    return rows
+        if int(row["bank_account_id"]) == int(bank_account_id):
+            return _decorate_register_row(row, activity, unmask=unmask)
+    if not is_group_scope(entity_code):
+        return register_row(conn, bank_account_id, GROUP_ENTITY_CODE, unmask=unmask)
+    return None
+
+
+def filter_register_rows(
+    rows: list[dict],
+    *,
+    bank: str | None = None,
+    account_type: str | None = None,
+    status: str | None = None,
+    owner: str | None = None,
+    currency: str | None = None,
+    route: str | None = None,
+    sync: str | None = None,
+    q: str | None = None,
+) -> list[dict]:
+    """GEN-02 / REG-07 filters for the register."""
+    out = rows
+    if bank:
+        key = bank.strip().lower()
+        out = [r for r in out if (r.get("bank_institution") or "").lower() == key]
+    if account_type:
+        key = account_type.strip().lower()
+        out = [r for r in out if (r.get("account_type") or "").lower() == key]
+    if status:
+        key = status.strip().lower()
+        out = [r for r in out if (r.get("lifecycle_status") or "").lower() == key]
+    if owner:
+        key = owner.strip().lower()
+        if key == "(ungoverned)":
+            out = [r for r in out if not r.get("accountable_owner")]
+        else:
+            out = [r for r in out if (r.get("accountable_owner") or "").lower() == key]
+    if currency:
+        key = currency.strip().upper()
+        out = [r for r in out if (r.get("currency_code") or "").upper() == key]
+    if route:
+        key = route.strip().lower()
+        out = [r for r in out if (r.get("route_status") or "").lower() == key]
+    if sync:
+        key = sync.strip().lower()
+        out = [r for r in out if (r.get("sync_status") or "").lower() == key]
+    if q:
+        needle = q.strip().lower()
+        out = [
+            r
+            for r in out
+            if needle
+            in " ".join(
+                [
+                    str(r.get("bank_name") or ""),
+                    str(r.get("account_display") or ""),
+                    str(r.get("account_number_masked") or ""),
+                    str(r.get("entity_name") or ""),
+                    str(r.get("bank_institution") or ""),
+                    str(r.get("accountable_owner") or ""),
+                    str(r.get("bc_account_id") or ""),
+                ]
+            ).lower()
+        ]
+    return out
+
+
+def register_coverage(rows: list[dict]) -> dict:
+    """SYN-05 coverage by route and sync status (P1 Should / P2a Must)."""
+    by_route: dict[str, int] = {}
+    by_sync: dict[str, int] = {}
+    by_type: dict[str, int] = {}
+    by_lifecycle: dict[str, int] = {}
+    ungoverned = 0
+    for row in rows:
+        by_route[row["route_status"]] = by_route.get(row["route_status"], 0) + 1
+        by_sync[row["sync_status"]] = by_sync.get(row["sync_status"], 0) + 1
+        by_type[row["account_type"]] = by_type.get(row["account_type"], 0) + 1
+        by_lifecycle[row["lifecycle_status"]] = by_lifecycle.get(row["lifecycle_status"], 0) + 1
+        if row["governance_status"] == "Ungoverned":
+            ungoverned += 1
+    return {
+        "by_route": sorted(by_route.items(), key=lambda i: (-i[1], i[0])),
+        "by_sync": sorted(by_sync.items(), key=lambda i: (-i[1], i[0])),
+        "by_type": sorted(by_type.items(), key=lambda i: (-i[1], i[0])),
+        "by_lifecycle": sorted(by_lifecycle.items(), key=lambda i: (-i[1], i[0])),
+        "synced_count": by_sync.get("Synced", 0),
+        "ungoverned": ungoverned,
+        "total": len(rows),
+    }
+
+
+def bank_slug(name: str) -> str:
+    from urllib.parse import quote
+
+    return quote((name or "Unspecified institution").strip() or "Unspecified institution", safe="")
+
+
+def bank_name_from_slug(slug: str) -> str:
+    from urllib.parse import unquote
+
+    return unquote(slug or "")
+
+
+def _row_lcy(row: dict) -> Decimal | None:
+    lcy = row.get("book_balance_lcy")
+    if lcy is None:
+        lcy = row.get("book_balance")
+    if lcy is None:
+        return None
+    if not isinstance(lcy, Decimal):
+        lcy = Decimal(str(lcy))
+    return lcy
+
+
+def bank_relationships(conn, entity_code: str | None = ADVANCLY_ENTITY_CODE, unmask: bool = False) -> dict:
+    rows = register_rows(conn, entity_code, unmask=unmask)
+    by_bank: dict[str, dict] = {}
+    total_lcy = Decimal("0")
+    for row in rows:
+        key = row["bank_institution"]
+        bucket = by_bank.get(key)
+        if bucket is None:
+            bucket = {
+                "name": key,
+                "accounts": 0,
+                "active": 0,
+                "inactive": 0,
+                "closed": 0,
+                "entities": set(),
+                "balance_lcy": Decimal("0"),
+                "entries": 0,
+                "currencies": set(),
+            }
+            by_bank[key] = bucket
+        bucket["accounts"] += 1
+        if row.get("lifecycle_status") == "Closed" or not row.get("active"):
+            bucket["closed"] += 1 if row.get("lifecycle_status") == "Closed" else 0
+            bucket["inactive"] += 1
+        else:
+            bucket["active"] += 1
+        bucket["entities"].add(row["entity_name"])
+        bucket["entries"] += int(row.get("entries") or 0)
+        if row.get("currency_code"):
+            bucket["currencies"].add(row["currency_code"])
+        lcy = _row_lcy(row)
+        if lcy is not None:
+            bucket["balance_lcy"] += lcy
+            total_lcy += lcy
+
+    banks = []
+    for bucket in by_bank.values():
+        share = (bucket["balance_lcy"] / total_lcy * Decimal("100")) if total_lcy else Decimal("0")
+        banks.append(
+            {
+                "name": bucket["name"],
+                "slug": bank_slug(bucket["name"]),
+                "subsidiaries": len(bucket["entities"]),
+                "accounts": bucket["accounts"],
+                "active": bucket["active"],
+                "inactive": bucket["inactive"],
+                "dormant": 0,  # DOR-* future until bank activity feeds are live
+                "closed": bucket["closed"],
+                "balance_lcy": bucket["balance_lcy"],
+                "balance_text": money_text(bucket["balance_lcy"]),
+                "share": float(share),
+                "share_text": f"{share.quantize(Decimal('0.1'))}%",
+                "entries": bucket["entries"],
+                "currencies": sorted(bucket["currencies"]),
+            }
+        )
+    banks.sort(key=lambda item: (-item["accounts"], item["name"].lower()))
+    synced = sum(1 for row in rows if row.get("sync_status") == "Synced")
+    coverage = register_coverage(rows)
+    return {
+        "banks": banks,
+        "account_count": len(rows),
+        "bank_count": len(banks),
+        "active_count": sum(1 for row in rows if row.get("active")),
+        "inactive_count": sum(1 for row in rows if not row.get("active")),
+        "synced_count": synced,
+        "coverage": coverage,
+        "exceptions": exception_counts(rows),
+        "total_balance_text": money_text(total_lcy if total_lcy else None),
+        "total_lcy": total_lcy,
+        "rows": rows,
+    }
+
+
+def bank_relationship_detail(
+    conn,
+    bank_name: str,
+    entity_code: str | None = ADVANCLY_ENTITY_CODE,
+    unmask: bool = False,
+) -> dict | None:
+    report = bank_relationships(conn, entity_code, unmask=unmask)
+    bank = next((item for item in report["banks"] if item["name"] == bank_name), None)
+    if bank is None:
+        return None
+    accounts = [row for row in report["rows"] if row["bank_institution"] == bank_name]
+    by_entity: dict[str, dict] = {}
+    bank_total = bank["balance_lcy"] or Decimal("0")
+    for row in accounts:
+        key = row["entity_name"]
+        bucket = by_entity.get(key)
+        if bucket is None:
+            bucket = {
+                "name": key,
+                "accounts": 0,
+                "active": 0,
+                "inactive": 0,
+                "balance_lcy": Decimal("0"),
+                "currencies": set(),
+            }
+            by_entity[key] = bucket
+        bucket["accounts"] += 1
+        if row.get("active"):
+            bucket["active"] += 1
+        else:
+            bucket["inactive"] += 1
+        if row.get("currency_code"):
+            bucket["currencies"].add(row["currency_code"])
+        lcy = _row_lcy(row)
+        if lcy is not None:
+            bucket["balance_lcy"] += lcy
+    companies = []
+    for bucket in by_entity.values():
+        share = (bucket["balance_lcy"] / bank_total * Decimal("100")) if bank_total else Decimal("0")
+        companies.append(
+            {
+                "name": bucket["name"],
+                "accounts": bucket["accounts"],
+                "active": bucket["active"],
+                "inactive": bucket["inactive"],
+                "closed": 0,
+                "currencies": ", ".join(sorted(bucket["currencies"])) or "—",
+                "balance_text": money_text(bucket["balance_lcy"]),
+                "share": float(share),
+                "share_text": f"{share.quantize(Decimal('0.1'))}%",
+            }
+        )
+    companies.sort(key=lambda item: (-item["accounts"], item["name"].lower()))
+    return {
+        "bank": bank,
+        "companies": companies,
+        "accounts": accounts,
+        "all_banks": report["banks"],
+        "total_balance_text": bank["balance_text"],
+    }
 
 
 MOVEMENT_LIMIT = 500
@@ -285,14 +816,27 @@ def last_run(conn) -> dict | None:
     ).fetchone()
 
 
-def open_tasks(conn) -> list[dict]:
+def open_tasks(conn, entity_code: str | None = None) -> list[dict]:
+    if is_group_scope(entity_code):
+        return conn.execute(
+            """
+            SELECT mismatch_code, assignee_role, bank_account_id, feed_reference, detail, opened_at
+            FROM ops.bank_mismatch_task
+            WHERE status = 'OPEN'
+            ORDER BY mismatch_code, id
+            """
+        ).fetchall()
     return conn.execute(
         """
-        SELECT mismatch_code, assignee_role, bank_account_id, feed_reference, detail, opened_at
-        FROM ops.bank_mismatch_task
-        WHERE status = 'OPEN'
-        ORDER BY mismatch_code, id
-        """
+        SELECT t.mismatch_code, t.assignee_role, t.bank_account_id, t.feed_reference, t.detail, t.opened_at
+        FROM ops.bank_mismatch_task t
+        LEFT JOIN finance.bank_account a ON a.id = t.bank_account_id
+        LEFT JOIN core.entity e ON e.id = a.entity_id
+        WHERE t.status = 'OPEN'
+          AND (t.bank_account_id IS NULL OR e.code = %s)
+        ORDER BY t.mismatch_code, t.id
+        """,
+        (entity_code,),
     ).fetchall()
 
 
@@ -356,7 +900,7 @@ def report_catalogue(conn) -> list[dict]:
 
 def company_coverage(conn) -> list[dict]:
     """Per-company ledger coverage in one round trip. Used by Overview and the shell."""
-    return conn.execute(
+    rows = conn.execute(
         """
         SELECT e.id AS entity_id,
                e.code AS entity_code,
@@ -366,7 +910,8 @@ def company_coverage(conn) -> list[dict]:
                COALESCE(b.bank_accounts, 0) AS bank_accounts,
                COALESCE(g.gl_entries, 0) AS gl_entries,
                g.gl_from,
-               g.gl_to
+               g.gl_to,
+               bal.balance_lcy
         FROM core.entity e
         JOIN source.company c ON c.entity_id = e.id
         LEFT JOIN LATERAL (
@@ -386,9 +931,39 @@ def company_coverage(conn) -> list[dict]:
           FROM finance.gl_entry x
           WHERE x.entity_id = e.id AND NOT x.source_deleted
         ) g ON true
+        LEFT JOIN LATERAL (
+          SELECT COALESCE(SUM(
+                   CASE
+                     WHEN NULLIF(BTRIM(m.payload->>'balanceLCY'), '') IS NOT NULL
+                       THEN (m.payload->>'balanceLCY')::numeric
+                     WHEN NULLIF(BTRIM(m.payload->>'balance'), '') IS NOT NULL
+                       THEN (m.payload->>'balance')::numeric
+                     ELSE 0
+                   END
+                 ), 0) AS balance_lcy
+          FROM finance.bank_account ba
+          JOIN finance.bank_account_governance bg ON bg.bank_account_id = ba.id
+          JOIN finance.bank_book_mapping map ON map.bank_account_id = ba.id
+          JOIN finance.bc_master_record m
+            ON m.company_id = map.company_id
+           AND m.entity_set = 'bankAccounts'
+           AND NOT m.source_deleted
+           AND m.record_id = bg.bc_account_id
+          WHERE ba.entity_id = e.id
+        ) bal ON true
         ORDER BY e.name
         """
     ).fetchall()
+    out = []
+    for row in rows:
+        item = dict(row)
+        balance = item.get("balance_lcy")
+        if balance is not None and not isinstance(balance, Decimal):
+            balance = Decimal(str(balance))
+            item["balance_lcy"] = balance
+        item["balance_lcy_text"] = money_text(balance)
+        out.append(item)
+    return out
 
 
 _SHELL_ENTITIES_CACHE: tuple[float, list[dict]] | None = None
@@ -410,6 +985,10 @@ def shell_entities(conn, *, refresh: bool = False) -> list[dict]:
                  WHERE a.entity_id = e.id
                ) AS has_banks,
                EXISTS (
+                 SELECT 1 FROM finance.gl_entry g
+                 WHERE g.entity_id = e.id
+                   AND NOT g.source_deleted
+               ) OR EXISTS (
                  SELECT 1 FROM finance.bc_gl_period_balance b
                  JOIN source.company c2 ON c2.id = b.company_id
                  WHERE c2.entity_id = e.id

@@ -254,4 +254,150 @@
       }, seconds * 1000);
     }
   }
+
+  /* Bank register client filter (prototype search field). */
+  var registerSearch = document.getElementById("register-search");
+  var registerTable = document.getElementById("register-table");
+  var registerCount = document.getElementById("register-count");
+  if (registerSearch && registerTable) {
+    var registerRows = Array.prototype.slice.call(registerTable.querySelectorAll("tbody tr"));
+    registerSearch.addEventListener("input", function () {
+      var q = (registerSearch.value || "").trim().toLowerCase();
+      var shown = 0;
+      registerRows.forEach(function (row) {
+        var hay = row.getAttribute("data-search") || "";
+        var ok = !q || hay.indexOf(q) !== -1;
+        row.hidden = !ok;
+        if (ok) shown += 1;
+      });
+      if (registerCount) {
+        registerCount.textContent =
+          shown + " account" + (shown === 1 ? "" : "s") +
+          " shown. Balances are Business Central book balances.";
+      }
+    });
+  }
+
+  var bankSearch = document.getElementById("bank-rel-search");
+  var bankTable = document.getElementById("bank-rel-table");
+  if (bankSearch && bankTable) {
+    var bankRows = Array.prototype.slice.call(bankTable.querySelectorAll("tbody tr"));
+    bankSearch.addEventListener("input", function () {
+      var q = (bankSearch.value || "").trim().toLowerCase();
+      bankRows.forEach(function (row) {
+        var hay = row.getAttribute("data-search") || "";
+        row.hidden = !(!q || hay.indexOf(q) !== -1);
+      });
+    });
+  }
+
+  document.querySelectorAll(".share-bar .fill[data-share]").forEach(function (el) {
+    var raw = parseFloat(el.getAttribute("data-share") || "0");
+    if (!isFinite(raw) || raw < 0) raw = 0;
+    if (raw > 100) raw = 100;
+    el.style.width = raw + "%";
+  });
+
+  var bankDetailSearch = document.getElementById("bank-detail-search");
+  var bankDetailTable = document.getElementById("bank-detail-table");
+  if (bankDetailSearch && bankDetailTable) {
+    var detailRows = Array.prototype.slice.call(bankDetailTable.querySelectorAll("tbody tr"));
+    bankDetailSearch.addEventListener("input", function () {
+      var q = (bankDetailSearch.value || "").trim().toLowerCase();
+      detailRows.forEach(function (row) {
+        var hay = row.getAttribute("data-search") || "";
+        row.hidden = !(!q || hay.indexOf(q) !== -1);
+      });
+    });
+  }
+
+  var bankSwitcher = document.querySelector("[data-bank-switcher]");
+  if (bankSwitcher) {
+    bankSwitcher.addEventListener("change", function () {
+      var href = bankSwitcher.value;
+      if (href) window.location.assign(href);
+    });
+  }
+
+  /* Prototype SideNav "More" — remaining governance screens. */
+  document.querySelectorAll("[data-section-more]").forEach(function (wrap) {
+    var btn = wrap.querySelector("[data-section-more-btn]");
+    var menu = wrap.querySelector(".sectionbar-more-menu");
+    if (!btn || !menu) return;
+    function closeMore() {
+      wrap.classList.remove("is-open");
+      btn.setAttribute("aria-expanded", "false");
+      menu.hidden = true;
+    }
+    function openMore() {
+      wrap.classList.add("is-open");
+      btn.setAttribute("aria-expanded", "true");
+      menu.hidden = false;
+    }
+    btn.addEventListener("click", function (event) {
+      event.stopPropagation();
+      if (menu.hidden) openMore();
+      else closeMore();
+    });
+    wrap.addEventListener("mouseenter", openMore);
+    wrap.addEventListener("mouseleave", closeMore);
+    document.addEventListener("click", function (event) {
+      if (!wrap.contains(event.target)) closeMore();
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") closeMore();
+    });
+  });
+
+  /* GEN-02: server-side register filters submit on change. */
+  document.querySelectorAll("[data-filter-submit]").forEach(function (el) {
+    el.addEventListener("change", function () {
+      var form = el.closest("form");
+      if (form) form.submit();
+    });
+  });
+
+  /* PRM-02: timed one-account reveal; remask after expires_in_seconds. */
+  var revealBtn = document.getElementById("reveal-number");
+  if (revealBtn) {
+    var revealTimer = null;
+    revealBtn.addEventListener("click", function () {
+      var url = revealBtn.getAttribute("data-reveal-url");
+      var csrf = revealBtn.getAttribute("data-csrf") || "";
+      if (!url) return;
+      revealBtn.disabled = true;
+      fetch(url, {
+        method: "POST",
+        headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
+        credentials: "same-origin",
+      })
+        .then(function (res) {
+          if (!res.ok) throw new Error("reveal failed");
+          return res.json();
+        })
+        .then(function (data) {
+          var full = data.account_number || "";
+          var seconds = parseInt(data.expires_in_seconds, 10);
+          if (!isFinite(seconds) || seconds < 5) seconds = 30;
+          ["account-number-display", "account-number-detail"].forEach(function (id) {
+            var node = document.getElementById(id);
+            if (node) node.textContent = full;
+          });
+          revealBtn.textContent = "Visible for " + seconds + "s";
+          if (revealTimer) window.clearTimeout(revealTimer);
+          revealTimer = window.setTimeout(function () {
+            ["account-number-display", "account-number-detail"].forEach(function (id) {
+              var node = document.getElementById(id);
+              if (node) node.textContent = node.getAttribute("data-masked") || node.textContent;
+            });
+            revealBtn.textContent = "Show full number";
+            revealBtn.disabled = false;
+          }, seconds * 1000);
+        })
+        .catch(function () {
+          revealBtn.textContent = "Reveal unavailable";
+          revealBtn.disabled = false;
+        });
+    });
+  }
 })();

@@ -1,0 +1,13 @@
+{# As-at period chips. period_view comes from app.period_scope.read_as_of. #}
+{% macro asof_group(period_view, path, preserve=None) -%}
+{%- set preserve = preserve or {} -%}
+<div class="asof-group" role="group" aria-label="As-at period">
+  {% for key, label in as_of_choices %}
+  {% if key in ('today', 'last_week', 'last_month', 'month_end') %}
+  <a class="asof-btn{% if period_view and period_view.key == key %} is-active{% endif %}"
+     href="{{ path }}?as_at={{ key }}{% for pk, pv in preserve.items() if pv %}&amp;{{ pk }}={{ pv|urlencode }}{% endfor %}"
+     {% if period_view and period_view.key == key %}aria-current="true"{% endif %}>{{ label }}</a>
+  {% endif %}
+  {% endfor %}
+</div>
+{%- endmacro %}

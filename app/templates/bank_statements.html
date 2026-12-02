@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_fmt.html" import n %}
+{% from "_asof.html" import asof_group %}
+{% block title %}Statements · VGG OS{% endblock %}
+{% block body %}
+{% set pv = period_view %}
+<header class="page-head">
+  <div class="page-head-copy">
+    <h1>Statements</h1>
+    <p class="lead">SharePoint / statement-file routes for accounts that are not on Mono{% if active_entity %} for {{ active_entity.name }}{% endif %}. Period: {{ pv.label if pv else "Today" }}.</p>
+  </div>
+  <div class="page-actions">
+    {{ asof_group(pv, "/bank-statements", {"entity": entity_code}) }}
+    <button type="button" class="btn btn-secondary" disabled>{{ icon('upload') }}Upload statement</button>
+  </div>
+</header>
+
+<section class="panel" aria-label="Statements summary">
+  <h2>Overview</h2>
+  <div class="status-grid">
+    <div class="status-tile tone-neutral">
+      <span class="label">Statement routes</span>
+      <span class="note">Accounts on STATEMENT_FILE</span>
+      <span class="value placeholder-value">0</span>
+    </div>
+    <div class="status-tile tone-ok">
+      <span class="label">Files received</span>
+      <span class="note">{{ pv.label if pv else "This period" }}</span>
+      <span class="value placeholder-value">0</span>
+    </div>
+    <div class="status-tile tone-warn">
+      <span class="label">Missing files</span>
+      <span class="note">Expected but not received</span>
+      <span class="value placeholder-value">0</span>
+    </div>
+    <div class="status-tile tone-info">
+      <span class="label">Parse errors</span>
+      <span class="note">Rejected drops</span>
+      <span class="value placeholder-value">0</span>
+    </div>
+  </div>
+</section>
+
+<section class="panel-white">
+  <div class="panel-head">
+    <h2>Statement inbox</h2>
+    <span class="meta">Statement file drop is closed in this build. As-at is wired for when files land.</span>
+  </div>
+  <div class="coming-panel">
+    <strong>No statements on file</strong>
+    <p>When the statement route opens, files will land here with company, bank, period, received time and parse status for {{ pv.label if pv else "Today" }}. Counts above stay at 0 until then.</p>
+  </div>
+  <div class="table-wrap mid mt">
+    <table class="data">
+      <thead>
+        <tr>
+          <th>File</th>
+          <th>Company</th>
+          <th>Bank</th>
+          <th>Period</th>
+          <th>Received</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td colspan="6" class="muted" style="text-align:center;padding:1.5rem">0 statement files · as at {{ pv.label if pv else "Today" }}.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

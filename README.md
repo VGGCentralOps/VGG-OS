@@ -37,4 +37,4 @@ The base URL must be HTTPS and must not be an `/ODataV4/` address. Leave `VGGOS_
 
 `vendor/VGG_OS_SQL_Pack_v0_3.zip` is the preserved installer. `scripts/bootstrap.py` installs it into an empty database, runs the pack's two test scripts, then applies `db/migrations`. Do not run `install.sql` again after `core.schema_version` contains `0.3.0`.
 
-Mono is not called. Statement files are not read. No balance is stored. Dormancy is stored as a disabled rule with empty thresholds, and no account is flagged.
+Bank Account Governance follows the PRD + prototype in `docs/` (v0.3, 17/11/2026). **Live now:** group summary, accounts register, bank relationships (+ detail), governance coverage, reconciliation / statements / tasks / dormancy-rules shells, REG-03 fields, filters, SEC-03 masking with timed reveal, exception tiles, and audit of views/reveals/exports. Screens that need Mono, statements, or bank-provided dormancy show the full UI with **0 / Not available** until those feeds are switched on. Mono is not called. Statement files are not read. Dormancy is stored as a disabled rule with empty thresholds, and no account is flagged.

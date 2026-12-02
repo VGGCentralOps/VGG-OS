@@ -1,0 +1,2015 @@
+\n\n===== PAGE 1 =====\n 
+ 
+ 
+PRODUCT REQUIREMENTS DOCUMENT 
+BANK ACCOUNT GOVERNANCE 
+ 
+ 
+ 
+VERSION 0.3 
+17/11/2026 
+  
+VERSION HISTORY 
+VERSION AUTHOR DATE DESCRIPTION OF CHANGE APPROVED BY APPROVAL DATE 
+1 Melissa Omede 15-Nov-2026 Balances-only scope; draft for 
+review 
+Banke Ajayi  \n\n===== PAGE 2 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 2 
+TABLE OF CONTENTS 
+1. Overview and context .......................................................................................................................................................... 4 
+2. Problem statement .............................................................................................................................................................. 4 
+2.1 The problem and the evidence ........................................................................................................................................... 4 
+2.2 Why now .................................................................................................................................................................................. 4 
+2.3 Cost of doing nothing ........................................................................................................................................................... 4 
+3. Target users ............................................................................................................................................................................ 5 
+3.1 Primary personas .................................................................................................................................................................... 5 
+5. Scope, user stories and requirements .......................................................................................................................... 5 
+5.1 Scope ......................................................................................................................................................................................... 5 
+5.2 What each feature's first release excludes ...................................................................................................................... 6 
+5.3 User stories and acceptance criteria ................................................................................................................................. 7 
+5.4 to 5.21 Functional requirements ...................................................................................................................................... 12 
+5.4 Account register .................................................................................................................................................................. 13 
+5.5 Group summary ................................................................................................................................................................... 13 
+5.6 Subsidiary workspace ......................................................................................................................................................... 14 
+5.7 Banking relationships ......................................................................................................................................................... 15 
+5.8 Account detail, transactions and statements .............................................................................................................. 15 
+5.9 Governance details .............................................................................................................................................................. 16 
+5.10 Data routes and Mono linking ........................................................................................................................................ 16 
+5.11 Mono account matching and Treasury reporting ...................................................................................................... 17 
+5.12 Statement route: SharePoint folder .............................................................................................................................. 17 
+5.13 Data freshness and sync status ...................................................................................................................................... 18 
+5.14 Dormancy status (as given by the bank) ..................................................................................................................... 19 
+5.15 Daily checks and tasks ...................................................................................................................................................... 19 
+5.16 Notifications ......................................................................................................................................................................... 19 
+5.17 Governance view ................................................................................................................................................................ 20 
+5.18 Filters, currency and export ............................................................................................................................................. 20 
+5.19 Access, privacy and audit ................................................................................................................................................. 21 
+5.20 Data history and warehouse storage ........................................................................................................................... 21 
+5.21 Roles and permissions ...................................................................................................................................................... 22 
+6. User journeys and flows ................................................................................................................................................... 24 
+6.1 How data flows ..................................................................................................................................................................... 24 
+6.2 Journey 1: an account from opening to closure (happy path) .................................................................................. 24 
+6.3 Journey 2: Treasury's daily review .................................................................................................................................... 24 
+6.4 Journey 3: an account owner acts on a task ................................................................................................................. 25 
+6.5 Journey 4: a subsidiary manages its own accounts .................................................................................................... 25 
+6.6 Alternate and exception paths ........................................................................................................................................ 25 
+7. Existing capabilities and reuse ................................................................................... Error! Bookmark not defined. 
+8. Data model ........................................................................................................................................................................... 26 
+8.1 Entities and relationships ................................................................................................................................................... 26 
+8.2 Key fields ................................................................................................................................................................................ 26 \n\n===== PAGE 3 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 3 
+8.3 Status values ......................................................................................................................................................................... 27 
+8.4 Calculated measures .......................................................................................................................................................... 27 
+8.5 Retention ............................................................................................................................. Error! Bookmark not defined. 
+9. Edge cases and non-functional requirements ........................................................................................................ 28 
+9.1 Edge cases ............................................................................................................................................................................. 28 
+9.2 Non-functional requirements .......................................................................................................................................... 28 
+10. Compliance and controls ............................................................................................................................................... 29 
+10.2 Controls ................................................................................................................................................................................ 29 
+11. Dependencies and integrations ................................................................................................................................... 30 
+11.1 Integrations ........................................................................................................................................................................... 30 
+11.2 Dependencies and slip impact ...................................................................................... Error! Bookmark not defined. 
+12. Delivery phases ................................................................................................................................................................... 31 
+12.1 Phases .................................................................................................................................................................................... 31 
+14. Open decisions ............................................................................................................... Error! Bookmark not defined. 
+14.1 Decisions needed ............................................................................................................. Error! Bookmark not defined. 
+Annex .......................................................................................................................................................................................... 32 
+C. Glossary ................................................................................................................................................................................. 32 
+ 
+  \n\n===== PAGE 4 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 4 
+One line:  
+1. Overview and context 
+This PRD defines the bank account governance module of the VGG OS. It turns the approved business requirements 
+and solution design into testable product requirements, and is the baseline for build, test and change control. 
+The Bank Accounts Governance platform is a governed, view-only register of every VGG subsidiary bank account 
+inside VGG OS, with balances, the dormancy status banks provide, statements pulled from SharePoint and daily 
+exception checks, built on Business Central and TYMS as the system of record and Mono plus statement files as the 
+bank data feeds. 
+2. Problem statement 
+The group cannot say with confidence how many bank accounts its subsidiaries hold, what is in them, or which are 
+idle, because account records are kept by hand, after the fact, and do not match the ERP. 
+2.1 The problem and the evidence 
+THE PROBLEM AND THE EVIDENCE 
+PROBLEM EVIDENCE TODAY WHO FEELS IT 
+No consolidated view Roughly 50 to 200 accounts across more than 10 
+subsidiaries. Group questions need manual requests 
+to each subsidiary and spreadsheets 
+Treasury, group leadership, group 
+finance 
+Records out of step with the 
+ERP 
+Accounts are tracked in one Excel master list (one tab 
+per company) that is not in sync with Business 
+Central. ERP account lists checked so far are 
+incomplete. Some subsidiaries record accounts in 
+TYMS instead 
+Group finance, ERP CoE, Internal Audit 
+Dormancy status not visible 
+centrally 
+Banks tell each subsidiary which accounts they treat 
+as inactive or dormant, but there is no single group 
+list 
+Treasury, subsidiary finance 
+Slow, manual evidence Bank balances are pooled by hand and statements 
+are collected account by account 
+Group finance, subsidiary finance, 
+Internal Audit 
+No proof of completeness Treasury reporting shows balances without evidence 
+that the account list is complete 
+Group leadership, board 
+ 
+2.2 Why now 
+• VGG OS is being built as the group's operating platform, with a data warehouse that can host this data. 
+• Business Central is the group ERP and can hold bank accounts; TYMS is being brought alongside it. 
+• Mono is confirmed as the bank data provider, and the GCEO asked for it to be engaged. 
+• The company-by-company reconciliation of ERP account lists has already started. 
+2.3 Cost of doing nothing 
+• Idle accounts keep attracting charges, risk bank restrictions and widen fraud exposure. 
+• Accounts can be opened or closed without the group knowing. 
+• Every audit, investigation and Treasury report repeats the same manual collection effort. 
+• The board and Internal Audit cannot be given evidence that every account is known and controlled. \n\n===== PAGE 5 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 5 
+3. Target users 
+Six personas use the product regularly: three at group level and three inside each subsidiary. The rest of the 
+stakeholders depend on its outputs or govern it. 
+3.1 Primary personas 
+PRIMARY PERSONAS 
+PERSONA LEVEL CONTEXT JOB TO BE DONE WHAT SUCCESS LOOKS 
+LIKE 
+Treasury lead (Group 
+Treasury, led by Festus 
+Ilesanmi) 
+Group Owns the group cash and 
+bank relationship view; 
+today chases subsidiaries 
+for data 
+Know every account, its 
+balance and status across 
+the group, prepare reports 
+and act on escalated 
+exceptions 
+Opens one page each 
+morning and sees what 
+changed and what 
+needs action 
+Group finance (Group 
+CFO, Accountants) 
+Group Prepares group reports and 
+keeps the ERP accurate 
+Pull balances and 
+statements and keep the 
+register and the ERP in step 
+Downloads any 
+statement without 
+asking a subsidiary; 
+works a short list of 
+differences 
+Internal auditor Group Reviews controls 
+independently 
+Evidence that every account 
+is known, owned, approved 
+and accessed properly 
+Self-service, read-only 
+access to the register, 
+ERP status history and 
+logs 
+Subsidiary leadership 
+(MD, CEO or equivalent of 
+each company) 
+Subsidiary Accountable for the 
+company's cash and its 
+bank relationships; answers 
+to the Partners and the 
+board for both 
+See the company's cash 
+position, bank relationships 
+and account health at a 
+glance, and know the 
+company's accounts are 
+fully governed before the 
+group asks 
+A one-page company 
+summary with no 
+surprises: every account 
+owned, no overdue 
+exceptions, cash by 
+bank visible 
+Subsidiary finance lead 
+and account owners 
+(finance team in each 
+company) 
+Subsidiary Runs the company's 50 or 
+more accounts; busy with 
+month-end; today logs into 
+several bank portals 
+See and manage the 
+company's own register and 
+accounts: keep owners 
+current, act on tasks, get 
+statements (read from the 
+SharePoint folders) 
+Manages everything for 
+the company in one 
+workspace; acts only 
+when a task arrives; 
+saves hours each month 
+VGG OS administrator Group Runs the set-up and keeps 
+the routes working 
+Track unlinked accounts, 
+configure rules and manage 
+access 
+Sees at a glance which 
+accounts are unlinked or 
+lapsing and fixes them 
+ 
+Secondary users: group leadership (Partners, Group CFO) and the board, who need summary assurance and 
+exceptions rather than detail; and the Manco nominee, who creates new accounts in Business Central and records 
+their first governance details. 
+5. Scope, user stories and requirements 
+5.1 Scope 
+The product observes and governs accounts; it never moves money or changes account records. The ERP wins any 
+disagreement, and VGG OS only shows and prompts. \n\n===== PAGE 6 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 6 
+This release covers balances only. It delivers the ERP account inventory, Mono account matching and balances, 
+plus balances read from statements in SharePoint folders for accounts Mono does not cover. Transactions, 
+generated statements, dormancy status and transaction reconciliation are fu ture release candidates: their 
+requirements stay in this document for reference, marked Future in the Phase column. Comparing ERP account lists 
+with Excel master lists is not a platform feature. 
+SCOPE 
+IN SCOPE OUT OF SCOPE 
+View-only register of all subsidiary bank accounts, read from 
+Business Central and TYMS 
+Creating, editing or closing accounts in VGG OS 
+Accountable owner per account (the only governance detail 
+held in VGG OS) 
+Payments, transfers or changes to bank mandates 
+Subsidiary workspace: each company sees its own register, 
+accounts, balances, governance details, tasks and governance 
+coverage 
+Subsidiaries seeing other companies' accounts 
+Balances in source currency, NGN and USD, as at a chosen 
+date, from Mono; for banks Mono does not cover, closing 
+balances read from statements in SharePoint folders 
+Generated or downloadable statements (future release); 
+statement upload in the platform (statements are only pulled 
+from SharePoint) 
+Group, subsidiary, bank and account balance views Transactions, money in and out, volumes and transaction 
+history (future release) 
+Matching Mono accounts to ERP accounts and connection 
+health (linking itself is done in Mono, outside VGG OS) 
+Calculating dormancy (the platform shows the status the bank 
+provides) 
+Daily checks raising tasks with deadlines and escalation 
+(unlinked, unknown, stale, ungoverned, closed with balance) 
+Bank transaction reconciliation against the ERP ledger (future 
+release) 
+Account status read from the ERP, including closed accounts 
+(opening and closure are managed outside VGG OS) 
+Cash forecasting, pooling, sweeps and wider treasury 
+management; analytics beyond those listed; mobile app 
+Board governance view; feed to Treasury reporting Changes to the ERP's accounting functions; negotiating bank 
+terms 
+Role-based access, masking, audit log, export  
+ 
+5.2 What each feature's first release excludes 
+WHAT EACH FEATURE'S FIRST RELEASE EXCLUDES 
+FEATURE NOT IN V1 
+Register (5.4) Editing any ERP field; accounts that are not in the ERP (they appear only as exceptions) 
+Group summary (5.5) Money in, money out and transaction volumes; forecasts, benchmarks, liquidity and 
+runway measures 
+Subsidiary workspace (5.6) Editing ERP fields; raising opening or closure requests; statement uploads (statements 
+are pulled from SharePoint, never uploaded in the platform) and downloads; subsidiary-
+defined custom reports 
+Banking relationships (5.7) Money moved through the bank; bank fees, pricing or relationship scoring 
+Account detail (5.8) Transactions and statements (future release) 
+Governance details (5.9) Signatories, mandate holders, resolution references and any detail other than the 
+accountable owner 
+Data routes (5.10) SFTP route (future release); direct bank APIs; linking accounts to Mono inside VGG OS 
+Mono matching (5.11) Comparing ERP lists with Excel master lists; transaction-level bank reconciliation 
+Statement route (5.12) The whole feature (future release) \n\n===== PAGE 7 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 7 
+WHAT EACH FEATURE'S FIRST RELEASE EXCLUDES 
+FEATURE NOT IN V1 
+Dormancy status (5.14) Read from the bank 
+Daily checks (5.15) Checks more often than daily 
+Lifecycle Any opening or closure process in VGG OS: requests, approvals, resolutions or event 
+logging. Closure is read from the ERP 
+Notifications (5.16) SMS and WhatsApp channels 
+Governance view (5.17) Board self-service drill-down beyond the summary 
+ 
+5.3 User stories and acceptance criteria 
+Each story is accepted when its criteria pass in test with production -like data. Detailed criteria are the linked 
+requirements in 5.4 to 5.21. 
+USER STORIES AND ACCEPTANCE CRITERIA 
+ID USER STORY ACCEPTANCE CRITERIA PHASE REQUIREMENTS 
+BAG-US-004 As a Group Finance analyst, I want 
+every bank account held in Business 
+Central to appear in VGG OS 
+automatically, so that I have one 
+complete list without re-keying 
+anything. 
+ERP bank accounts are retrieved 
+read-only on the scheduled run and 
+linked to the correct subsidiary. 
+P1 REG-01–04; REG-09; 
+LIF-01; LIF-06 
+BAG-US-005 As a Group Finance analyst, I want 
+accounts held in TYMS included in the 
+same list, with each account counted 
+once, so that companies on TYMS are 
+not missing or double-counted. 
+TYMS accounts are imported using 
+the approved read route; identical 
+accounts across sources count once 
+and bank names use the group 
+mapping. 
+P1 REG-01–04; REG-09; 
+LIF-01; LIF-06 
+BAG-US-006 As a Treasury lead, I want one view-
+only register of every subsidiary bank 
+account, so that I can see what the 
+group holds without anyone being 
+able to change ERP data. 
+All ERP accounts appear with 
+required identity, bank, currency, 
+type, owner and lifecycle information; 
+no ERP-held field can be edited. 
+P1 REG-02–03; REG-07–
+08; ACC-01; GEN-02 
+BAG-US-007 As a Treasury lead, I want to search 
+and filter the register by company, 
+bank, type, status and owner, so that 
+I can find any account in seconds. 
+Users search by account name and 
+permitted number digits, filter by 
+company/bank/type/status and open 
+the correct account detail. 
+P1 REG-02–03; REG-07–
+08; ACC-01; GEN-02 
+BAG-US-010 As a Treasury lead, I want each 
+account linked through Mono 
+matched to its ERP account, so that I 
+know every balance belongs to a 
+known, registered account. 
+Mono bank and account identities 
+match against a canonical bank plus 
+account number; one ERP account 
+cannot be counted twice. 
+P2a REG-09; LNK-03; 
+CHK-02; REC-01–02 
+BAG-US-011 As a Treasury lead, I want accounts 
+seen in Mono but not in the ERP, or 
+that do not match, flagged to me, so 
+that accounts opened outside the 
+process are caught. 
+Unknown accounts never enter the 
+governed register automatically; 
+exceptions preserve both values, 
+first-seen time and owner. 
+P2a REG-09; LNK-03; 
+CHK-02; REC-01–02 
+BAG-US-012 As a Treasury lead, I want to be told 
+when an account is newly opened or 
+closed in the ERP, or closed but still 
+holds money, so that I can act on 
+changes outside the agreed process. 
+New ERP accounts appear on next 
+sync and require linking/ownership; 
+ERP-closed accounts with a nonzero 
+Mono balance raise a control 
+exception. 
+P2b REG-05–06; LIF-04; 
+CHK-04 \n\n===== PAGE 8 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 8 
+USER STORIES AND ACCEPTANCE CRITERIA 
+ID USER STORY ACCEPTANCE CRITERIA PHASE REQUIREMENTS 
+BAG-US-013 As a Central Ops administrator, I 
+want to see which banks Mono 
+covers and which accounts are 
+linked, unlinked or unavailable, so 
+that I know where balances will and 
+will not come from. 
+Each account shows bank coverage, 
+assigned route, current connection 
+state and unlinked status; 
+unsupported banks are marked 
+unavailable, not falsely synced. 
+P1 LNK-01; SYN-04–05 
+BAG-US-014 As a Central Ops administrator, I 
+want accounts linked in Mono 
+(outside VGG OS) to be picked up and 
+shown with their connection state, so 
+that I can see which accounts feed 
+balances and which still need linking. 
+Accounts linked in Mono appear in 
+VGG OS with their Mono account ID, 
+linked date and connection status; 
+accounts not yet linked are flagged 
+for linking in Mono. 
+P2a LNK-02–03 
+BAG-US-015 As a Treasury lead, I want each new 
+Mono link checked against the 
+expected company before it is 
+trusted, so that a wrong account 
+never feeds our balances. 
+Mono Account Match runs before a 
+link is trusted; mismatches are held 
+and visible to Treasury. 
+P2a LNK-02–03 
+BAG-US-016 As a Treasury lead, I want balances 
+pulled from Mono on a regular 
+schedule, so that I see current 
+balances without asking account 
+owners. 
+Authorised Mono balance pulls 
+execute at the approved cadence, 
+recording success/failure and actual 
+source timestamps. 
+P2a GRP-01–02; ACC-05; 
+SYN-01; NFR-02 
+BAG-US-017 As a subsidiary finance lead, I want 
+each balance shown against the right 
+ERP account with its currency and 
+timestamps, so that I can trust what I 
+am looking at. 
+Each successful balance is assigned 
+to a verified ERP account and 
+displayed with currency, amount, as-
+at time and retrieved-at time. 
+P2a GRP-01–02; ACC-05; 
+SYN-01; NFR-02 
+BAG-US-018 As a Central Ops administrator, I 
+want Mono connection events 
+(connected, needs reauthorisation, 
+unlinked) recorded automatically, so 
+that I know the state of every 
+connection. 
+Signed connected, updated, 
+reauthorisation and unlinked events 
+update the correct connection record 
+once. 
+P2a LNK-04; SYN-05; 
+CHK-01 
+BAG-US-019 As a Central Ops administrator, I 
+want failed or expired connections 
+shown with the reason and affected 
+accounts, so that I can fix them 
+before balances go stale. 
+An expired or failed connection 
+shows reason, affected accounts and 
+a remediable exception without 
+hiding the last known balance 
+timestamp. 
+P2a LNK-04; SYN-05; 
+CHK-01 
+BAG-US-020 As a Group Finance analyst, I want 
+every balance kept as a dated record 
+that is never overwritten, so that I can 
+reproduce the balance on any past 
+date. 
+Every successful balance observation 
+is retained by account, currency, as-at 
+time, pulled time and source (Mono 
+or SharePoint) without overwriting 
+earlier observations. 
+P2a WHS-01–03; WHS-
+05–06; WHS-09–10 
+BAG-US-021 As a Group Finance analyst, I want 
+failed and partial pulls kept in the 
+history too, so that gaps in the data 
+are visible and explainable. 
+Failed/partial/empty outcomes are 
+recorded; corrections append new 
+observations; each row retains 
+account, bank, company and route 
+context. 
+P2a WHS-01–03; WHS-
+05–06; WHS-09–10 \n\n===== PAGE 9 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 9 
+USER STORIES AND ACCEPTANCE CRITERIA 
+ID USER STORY ACCEPTANCE CRITERIA PHASE REQUIREMENTS 
+BAG-US-022 As a Treasury lead, I want to choose 
+an as-at date and see balances for 
+that date, so that I can report on 
+month-end or any other date. 
+Reports reproduce the stored 
+balance for the chosen date, 
+excluding accounts not yet opened or 
+already closed as of that date. 
+P2a GEN-01; GEN-03; 
+WHS-03; GRP-02 
+BAG-US-023 As a Treasury lead, I want balances 
+converted to NGN and USD with the 
+rate and its date shown, so that I can 
+compare and total across currencies. 
+Rate source and date are shown; 
+missing rates remain unavailable 
+rather than being treated as zero. 
+P2a GEN-01; GEN-03; 
+WHS-03; GRP-02 
+BAG-US-024 As a Treasury lead, I want every 
+account marked Synced, Partial or 
+Failed by the same rules everywhere, 
+so that I never act on old or 
+incomplete balances. 
+Every expected account is classified 
+Synced, Partial or Failed using 
+approved time and provider-result 
+rules. 
+P2a SYN-01–05; ACC-05; 
+ACC-07 
+BAG-US-025 As a Central Ops administrator, I 
+want each company's data health 
+shown as a count and percentage 
+with reasons for gaps, so that I know 
+where to follow up. 
+Each company has a balance 
+freshness count and percentage with 
+last successful update and failure 
+reasons. 
+P2a SYN-01–05; ACC-05; 
+ACC-07 
+BAG-US-026 As an account owner, I want a task 
+when one of my accounts has no 
+current balance or needs 
+reconnecting, so that I can fix it 
+quickly. 
+Daily checks generate a task when an 
+expected account has no current 
+balance or needs reauthorisation; 
+failed and unchanged balances never 
+imply account dormancy. 
+P2b SYN-06; CHK-01; 
+CHK-05–06; NOT-05 
+BAG-US-027 As a Partner or Group CFO, I want 
+account counts by company, bank, 
+type and status before balances are 
+live, so that I can see the size of the 
+estate now. 
+Group summary shows counts of 
+companies, banks and accounts split 
+by company, bank, account type and 
+lifecycle status. 
+P1 GRP-08; REG-10 
+BAG-US-028 As a Partner or Group CFO, I want 
+one group summary with total 
+balances, accounts, banks and data 
+health, so that I know our cash 
+position without asking for a report. 
+Group tiles show accounts, banks, 
+companies, total available balances 
+by currency and clearly labelled 
+source as-at times. 
+P2a GRP-01–02; GRP-04–
+05 
+BAG-US-029 As a Treasury lead, I want to drill 
+from the group summary into each 
+subsidiary and each bank, so that I 
+can see where balances sit. 
+Group tables present subsidiary and 
+bank balance totals and permit 
+navigation to the appropriate scoped 
+view. 
+P2a GRP-01–02; GRP-04–
+05 
+BAG-US-030 As a subsidiary finance lead, I want a 
+Bank Accounts tab on my company's 
+VGG OS page that shows only my 
+company, so that I see my accounts 
+in one place and nothing else. 
+The subsidiary's VGG OS page opens 
+the correct company workspace; 
+group users may switch while 
+subsidiary users remain company 
+scoped. 
+P2a SUB-01–04; SUB-07; 
+SUB-09 
+BAG-US-031 As a subsidiary finance lead, I want 
+an overview of my company's banks, 
+accounts, balances and data gaps, so 
+that I know our position at a glance. 
+The company view shows bank 
+relationships, registered account 
+details, available balances and 
+missing/stale-data indicators. 
+P2a SUB-01–04; SUB-07; 
+SUB-09 \n\n===== PAGE 10 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 10 
+USER STORIES AND ACCEPTANCE CRITERIA 
+ID USER STORY ACCEPTANCE CRITERIA PHASE REQUIREMENTS 
+BAG-US-032 As an account owner, I want one 
+page per account with its details, 
+owner, status and connection state, 
+so that I have everything about the 
+account in one place. 
+Account detail displays ERP fields, 
+masked number, owner, governance 
+status, lifecycle and Mono connection 
+state. 
+P2a ACC-01; ACC-05; 
+ACC-07 
+BAG-US-033 As an account owner, I want to see an 
+account's balance history with dates 
+and any missing updates, so that I 
+can check how it has moved. 
+Account detail lists available dated 
+balance observations and 
+distinguishes stale, failed or missing 
+updates. 
+P2a ACC-01; ACC-05; 
+ACC-07 
+BAG-US-034 As a Treasury lead, I want to see 
+everything we hold with one bank 
+across the group, so that I can 
+manage that bank relationship. 
+Bank view lists accounts, companies, 
+currencies and balances at a selected 
+bank within the permitted role. 
+P2a BNK-01–04; SUB-14 
+BAG-US-035 As subsidiary leadership, I want a 
+one-page summary of my company's 
+cash by bank and currency and any 
+overdue issues, so that I know our 
+position without asking finance. 
+Company leadership sees masked 
+bank/account summary, balance by 
+bank/currency and overdue 
+governance issues for its company 
+only. 
+P2a BNK-01–04; SUB-14 
+BAG-US-036 As a Group Finance analyst, I want 
+the same date, company, bank, 
+currency and status filters on every 
+view, so that I can compare views 
+without resetting them. 
+Date, company, bank, currency, 
+account type and status selections 
+behave consistently and retain access 
+scope. 
+P2a GEN-01–04; PRM-03 
+BAG-US-037 As a Group Finance analyst, I want to 
+export the register and balances I am 
+allowed to see to Excel, CSV or PDF, 
+so that I can share and analyse them. 
+Excel/CSV/PDF exports follow current 
+filtering, mask account numbers as 
+required and cannot leak another 
+company's data. 
+P2a GEN-01–04; PRM-03 
+BAG-US-038 As a Manco nominee, I want to 
+record the accountable owner for 
+each ERP account, so that every 
+account has a named person 
+responsible. 
+Authorised users record the 
+accountable owner only against ERP 
+accounts; no signatory, mandate or 
+resolution data is held in VGG OS. 
+P2b GOV-01–03; GOV-05; 
+SUB-10 
+BAG-US-039 As a Treasury lead, I want governance 
+details editable only by the right 
+people, with every change logged, so 
+that the record can be trusted. 
+Only own-company or authorised 
+group roles can update governance 
+metadata; old/new values, actor and 
+date are retained. 
+P2b GOV-01–03; GOV-05; 
+SUB-10 
+BAG-US-040 As a Treasury lead, I want accounts 
+missing an owner flagged, so that I 
+can close governance gaps. 
+Accounts missing an owner or with 
+inconsistent status and balance 
+appear as exceptions with owners 
+and next actions. 
+P2b REG-08; GOV-03; 
+CHK-04; GV-02 
+BAG-US-041 As an internal auditor, I want a read-
+only history of each account's status 
+changes as read from the ERP, so 
+that I can see when accounts were 
+opened and closed. 
+Read-only timeline shows each ERP 
+status change (for example opened, 
+closed) with its date and source 
+system. 
+P3 LIF-02; LIF-06 
+BAG-US-042 As a Treasury lead, I want a daily 
+check for unlinked, unknown, 
+ungoverned, stale and closed-with-
+balance accounts, so that problems 
+are found without manual review. 
+Daily checks find unlinked ERP 
+accounts, unknown Mono accounts, 
+missing governance fields and 
+closed-with-balance conflicts. 
+P2b CHK-01–02; CHK-04; 
+CHK-07 \n\n===== PAGE 11 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 11 
+USER STORIES AND ACCEPTANCE CRITERIA 
+ID USER STORY ACCEPTANCE CRITERIA PHASE REQUIREMENTS 
+BAG-US-043 As a Central Ops administrator, I 
+want each daily check run logged and 
+failures isolated, so that one problem 
+does not stop the rest and I can see 
+what ran. 
+Daily run records start/end, accounts 
+checked, exceptions opened/closed 
+and errors; failed runs notify 
+operations. 
+P2b CHK-01–02; CHK-04; 
+CHK-07 
+BAG-US-044 As a subsidiary finance lead, I want 
+one queue of my company's open 
+issues that I can reassign, so that 
+nothing reaches Treasury unresolved. 
+Tasks identify account, reason, 
+assignee, due date and status; 
+finance leads may reassign within 
+their subsidiary. 
+P2b CHK-05–06; SUB-11; 
+NOT-03 
+BAG-US-045 As a Treasury lead, I want resolved 
+issues to close themselves and 
+overdue ones to escalate to me, so 
+that I only chase what is genuinely 
+stuck. 
+Fixed conditions close on the next 
+successful check; overdue tasks 
+escalate to Treasury while retaining 
+complete history. 
+P2b CHK-05–06; SUB-11; 
+NOT-03 
+BAG-US-046 As an account owner, I want to be 
+notified when one of my accounts 
+has a new or unresolved issue, so 
+that I can act on it promptly. 
+Masked notifications reach permitted 
+owners for unknown, unlinked, stale 
+or governance exceptions. 
+P2b NOT-01–02; NOT-04–
+05; PRM-07 
+BAG-US-047 As a Treasury lead, I want overdue 
+escalations, a weekly digest and 
+alerts when data health drops, so 
+that I stay on top of problems. 
+Treasury receives overdue 
+escalations/digests; Treasury and 
+Central Ops receive alerts below 
+approved balance-health thresholds. 
+P2b NOT-01–02; NOT-04–
+05; PRM-07 
+BAG-US-048 As a Treasury lead, I want governed 
+coverage measured per company 
+(known, owned, referenced, linked, 
+current), so that I can evidence 
+control of our accounts. 
+Per-company coverage shows known, 
+owned, linked and current-balance 
+measures using agreed 
+denominators. 
+P3 GV-01–02; SUB-13 
+BAG-US-049 As a Treasury lead, I want to drill into 
+each company's governance gaps, so 
+that I know exactly what to fix and 
+where. 
+Permitted group/finance users drill 
+into gaps and see missing owners, 
+routes, stale balances and other 
+exceptions. 
+P3 GV-01–02; SUB-13 
+BAG-US-050 As a Partner or Group CFO, I want a 
+board-ready governance report I can 
+export to PDF, so that I can review 
+outstanding issues without manual 
+consolidation. 
+Permitted users export the group 
+governance summary and gap list to 
+PDF; account numbers are masked 
+and every export is logged. 
+P3 GV-04; SEC-04–05 
+BAG-US-051 As a subsidiary user, I want to sign in 
+with my VGG OS account and see 
+only what my role allows, so that 
+confidential data stays protected. 
+VGG OS sign-in and role mapping 
+ensure own-company/own-
+account/group access on every data 
+query. 
+P1 SEC-01–02; SEC-04; 
+PRM-04 
+BAG-US-052 As a Treasury lead, I want proof that 
+no company can reach another 
+company's data through filters, links 
+or exports, so that I can trust 
+company scoping. 
+Negative permissions tests prove a 
+subsidiary cannot retrieve another 
+subsidiary's bank records or 
+balances. 
+P1 SEC-01–02; SEC-04; 
+PRM-04 
+BAG-US-053 As an internal auditor, I want account 
+numbers masked by default and 
+revealed only to approved roles for a 
+short time, so that exposure of full 
+numbers is limited. 
+Numbers are masked by default; 
+approved reveal is one-account-at-a-
+time and automatically expires. 
+P1 SEC-03; SEC-05; 
+PRM-01–07 \n\n===== PAGE 12 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 12 
+USER STORIES AND ACCEPTANCE CRITERIA 
+ID USER STORY ACCEPTANCE CRITERIA PHASE REQUIREMENTS 
+BAG-US-054 As an internal auditor, I want every 
+view, number reveal, change and 
+export logged and searchable, so that 
+I can review who accessed what. 
+Log views, number reveals, 
+governance changes and exports; 
+Internal Audit can search and export 
+relevant activity. 
+P1 SEC-03; SEC-05; 
+PRM-01–07 
+BAG-US-055 As a Treasury lead, I want Mono keys 
+and bank data stored securely with 
+read-only access, so that our 
+integration cannot be misused. 
+Mono keys are stored outside code; 
+transport/storage encryption and 
+read-only provider permissions are 
+enforced. 
+P2a SEC-07; NFR-03–05; 
+NFR-08; NFR-12 
+BAG-US-056 As a Central Ops administrator, I 
+want to see the health of pulls, 
+webhooks and jobs, with one failing 
+bank not blocking others, so that I 
+can keep data flowing. 
+Health dashboard shows recent 
+balance pulls/webhooks; one failing 
+bank does not block other bank 
+updates. 
+P2a SEC-07; NFR-03–05; 
+NFR-08; NFR-12 
+BAG-US-057 As a Treasury lead, I want the release 
+tested for security, access, 
+performance and data integrity, so 
+that we only go live with a verified 
+product. 
+Access and masking tests pass; 
+performance meets NFR-01 and NFR-
+02; high-rated penetration test 
+findings are fixed; test evidence is 
+retained with the release. 
+P2a NFR-01; NFR-06–07; 
+NFR-09–11 
+BAG-US-058 As an account owner at a bank Mono 
+does not cover, I want VGG OS to 
+read my company's statement files 
+from its SharePoint folder, so that my 
+accounts have a balance without 
+anyone uploading anything in the 
+platform. 
+Files placed in the company's 
+SharePoint folder are picked up 
+within the agreed time, matched by 
+the naming rules and parsed; the 
+closing balance and statement end 
+date appear on the account labelled 
+Statement; VGG OS has no upload 
+function. 
+P2a LNK-05; STM-01–03; 
+STM-06–07 
+BAG-US-059 As a Central Ops administrator, I 
+want unreadable, unmatched or 
+overdue statement files flagged, so 
+that I can get them fixed. 
+Files that cannot be parsed or 
+matched are rejected with a reason 
+and a task; a statement-route 
+account with no file by its due date is 
+marked stale and raises a task. 
+P2a LNK-06–07; STM-02; 
+CHK-03 
+BAG-US-060 As a Treasury lead, I want gaps and 
+balance breaks between statement 
+periods shown, so that I know when 
+statement evidence is incomplete. 
+Periods with files are listed per 
+account; a gap, or a closing balance 
+that does not match the next 
+statement's opening balance, is 
+flagged and raises a task, and the 
+earlier balance is not overwritten. 
+P2a STM-04–05 
+ 
+5.4 to 5.21 Functional requirements 
+Priority: Must is needed for the phase shown, Should is expected, Could can wait. Phase: P1 ERP account inventory 
+and access, P2a Mono balances and views, P2b governance checks, exceptions and alerts, P3 group governance 
+reporting (section 12). Future marks a requirement kept for a later release (statements, transactions, dormancy and 
+transaction reconciliation); it is not built in this release. The BRD column gives the business requirement each one 
+delivers. \n\n===== PAGE 13 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 13 
+5.4 Account register 
+ACCOUNT REGISTER 
+ID REQUIREMENT PRIORITY PHASE BRD 
+REG-01 The system shall hold one register record per subsidiary bank 
+account, read daily from Business Central (through the BC 
+endpoints) and TYMS. 
+Must P1 FR-01 
+REG-02 The register shall be view-only. No user can create, edit or close 
+an account in VGG OS; changes are made in the ERP and appear 
+after the next read. 
+Must P1 FR-05 
+REG-03 Each record shall show: company, bank, account name, masked 
+account number, currency, account type, purpose, accountable 
+owner, activity status, data route, last update time and sync 
+status (fields in section 8). 
+Must P1 FR-01 
+REG-04 The system shall distinguish account types: current, savings, 
+domiciliary (foreign currency), fixed deposit and others agreed 
+with Treasury. 
+Should P1 FR-02 
+REG-05 New accounts created in the ERP shall join the register on the 
+next read with the status "awaiting data route" and raise a set-up 
+task (CHK-01). 
+Must P2b FR-04 
+REG-06 The system shall keep a dated history of each record: ERP 
+changes, governance detail changes, status changes and data 
+route changes, with who and when. 
+Must P2b FR-05 
+REG-07 Users shall search by account name, last digits of the account 
+number, company, bank and owner, and filter and sort on any 
+column. 
+Must P1 FR-11 
+REG-08 Every account shall have an accountable owner. Accounts 
+without one shall be listed and shown as ungoverned (CHK-04). 
+Must P1 FR-01, FR-39 
+REG-09 The system shall match records across the ERP, Mono and 
+statements on bank and account number, and standardise bank 
+names to one group list. 
+Must P1 FR-41 
+REG-10 The register shall show rollout progress: companies live out of 
+companies in scope, and accounts per company. 
+Should P1 FR-40 
+ 
+5.5 Group summary 
+The landing page for Treasury, group leadership, group finance and Internal Audit. 
+GROUP SUMMARY 
+ID REQUIREMENT PRIORITY PHASE BRD 
+GRP-01 Summary tiles shall show: accounts monitored, subsidiaries, 
+banks used, total balance (NGN and USD) with its as-at time, 
+and data health (accounts synced out of total, and %). 
+Must P2a FR-10 
+GRP-02 Balances shall be shown consolidated by subsidiary, bank and 
+currency, and for the group, as at a chosen date. 
+Must P2a FR-08, FR-09 
+GRP-03 Exception tiles shall show counts of unlinked, unknown, stale, 
+ungoverned and closed-with-balance accounts, each opening 
+the filtered list. 
+Must P2b FR-21, FR-26 
+GRP-04 A subsidiary table shall list each subsidiary with: accounts, 
+banks, balance, sync status and last updated. Selecting a row 
+opens the subsidiary view. 
+Must P2a FR-12, FR-14 \n\n===== PAGE 14 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 14 
+GROUP SUMMARY 
+ID REQUIREMENT PRIORITY PHASE BRD 
+GRP-05 A bank table shall list each bank with: accounts, subsidiaries, 
+balance and share of group balance. Selecting a row opens the 
+bank view. 
+Must P2a FR-15, FR-17 
+GRP-06 An accounts-by-bank chart shall show the number of accounts 
+at each bank, filterable by subsidiary. 
+Should P3 FR-15 
+GRP-07 A trend chart shall show balance and transaction volume by 
+month for the last 12 months, by subsidiary or bank. 
+Could Future Later phase 
+GRP-08 Before balances are live (P1), the summary shall show account 
+counts by subsidiary, bank, type and status. 
+Must P1 FR-12, FR-13 
+ 
+5.6 Subsidiary workspace 
+Each subsidiary gets its own workspace, reached from the Bank accounts tab on its VGG OS subsidiary page. 
+Subsidiary users land there and see only their own company. Group users reach the same views by drilling down 
+from the group summary. 
+SUBSIDIARY WORKSPACE 
+ID REQUIREMENT PRIORITY PHASE BRD 
+SUB-01 The workspace shall show one company. Group users get a 
+company selector and a Back control to the group summary; 
+subsidiary users are fixed to their own company. 
+Must P2a FR-11 
+SUB-02 Tiles shall show: total accounts (split by status), banks, total 
+balance, open and overdue tasks, data health and governance 
+coverage. 
+Must P2a FR-12 
+SUB-03 The workspace shall show the banks the company uses, with 
+accounts and balance at each: the company's own banking 
+relationships. 
+Must P2a FR-13, FR-16 
+SUB-04 An accounts table shall list each account with: account name, 
+masked number, bank, currency, type, owner, lifecycle status, 
+data route (Mono or SharePoint), balance, last update and sync 
+status. 
+Must P2a FR-11, FR-16 
+SUB-06 Expanding a row shall show the account's recent transactions in 
+line (ACC-02). 
+Should Future FR-28 
+SUB-07 Each subsidiary page in VGG OS shall have a Bank accounts tab 
+that opens the company's workspace and is the default landing 
+page for its subsidiary users. 
+Must P2a FR-47 
+SUB-08 A comparison view shall set subsidiaries side by side on 
+accounts, banks, total balance, data health and governance 
+coverage, sortable by each. Group users only. 
+Should P3 FR-14 
+SUB-09 The workspace shall hold the company's own register: every 
+account with all REG-03 fields, with search, filters and export, 
+read from the ERP and never editable in ERP fields. 
+Must P2a FR-01, FR-47 
+SUB-10 Subsidiary finance users shall manage governance details for 
+their own company's accounts: assign or change the 
+accountable owner. Changes are logged, and a change of owner 
+notifies Treasury. 
+Must P2b FR-01, FR-32 \n\n===== PAGE 15 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 15 
+SUBSIDIARY WORKSPACE 
+ID REQUIREMENT PRIORITY PHASE BRD 
+SUB-11 The workspace shall show a task queue for the company: every 
+open task with account, type, assignee, deadline and status. The 
+finance lead can reassign tasks within the company; 
+reassignment is logged. 
+Must P2b FR-35 
+SUB-13 The workspace shall show the company's governance coverage 
+(known, owned, working route, current data) and list its gaps, so 
+the company can close them before group escalation. 
+Should P3 FR-38, FR-39 
+SUB-14 Subsidiary leadership shall have a one-page company summary: 
+cash by bank and currency, account count by status, 
+governance coverage, exceptions and overdue tasks. Account 
+numbers stay masked. 
+Must P2a FR-47 
+SUB-16 The workspace shall produce a company audit pack: register 
+and balances as at a chosen date, as PDF and Excel. 
+Should P2a FR-37 
+ 
+5.7 Banking relationships 
+BANKING RELATIONSHIPS 
+ID REQUIREMENT PRIORITY PHASE BRD 
+BNK-01 The bank view shall show one bank across the group, with 
+subsidiary, date and currency filters. 
+Must P2a FR-15 
+BNK-02 Tiles shall show: accounts at the bank, subsidiaries holding 
+them, total balance and share of group balance. 
+Must P2a FR-17 
+BNK-03 An accounts table shall list every account at the bank with: 
+account name, masked number, company, type, currency, 
+lifecycle status and balance. 
+Must P2a FR-15, FR-16 
+BNK-04 For any company and bank pair, the system shall show the 
+number of accounts, their status, type and currency, and their 
+total balance. 
+Must P2a FR-16 
+BNK-05 The system shall flag when a company opens its first account 
+with a bank or closes its last one. 
+Should P2b FR-18 
+BNK-06 A trend chart shall show money moved through the bank by 
+month. 
+Could Future FR-17 
+ 
+5.8 Account detail, transactions and statements 
+ACCOUNT DETAIL, TRANSACTIONS AND STATEMENTS 
+ID REQUIREMENT PRIORITY PHASE BRD 
+ACC-01 Each account shall have a detail view with its register fields, 
+accountable owner, balance history, data route, connection 
+health and lifecycle status. 
+Must P1 FR-01 
+ACC-02 Where transaction data exists, the view shall list transactions 
+with date and time, value date, reference, narration, money in, 
+money out, running balance and initiator tag, filterable by date 
+range. 
+Must Future FR-28 
+ACC-03 Users shall be able to produce a statement for any permitted 
+account and period, for every route (Mono or statement files). 
+Must Future FR-29 \n\n===== PAGE 16 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 16 
+ACCOUNT DETAIL, TRANSACTIONS AND STATEMENTS 
+ID REQUIREMENT PRIORITY PHASE BRD 
+ACC-04 Statements shall download as PDF and Excel, showing company, 
+bank, account, period, opening and closing balance and source, 
+in a form fit for audit and reconciliation. 
+Must Future FR-29 
+ACC-05 Every balance shall show the time of its last successful update 
+and its source (Mono or SharePoint); stale or partial data shall 
+be marked as such. 
+Must P2a FR-06, FR-30 
+ACC-06 Where no transaction source exists, money in, money out and 
+transaction volume shall show as "not available", never zero. 
+Must Future FR-30 
+ACC-07 Where the bank or route cannot be reached, the view shall 
+show the gap and its reason rather than failing silently. 
+Must P2a FR-30 
+ 
+5.9 Governance details 
+GOVERNANCE DETAILS 
+ID REQUIREMENT PRIORITY PHASE BRD 
+GOV-01 VGG OS shall provide a form for the Manco nominee, the 
+subsidiary's own finance users (own company only) and Treasury 
+to record the accountable owner against an ERP account. 
+Must P2b FR-01, FR-32 
+GOV-02 The form shall only open for accounts that exist in the ERP, and 
+shall not allow changes to ERP-held fields. 
+Must P2b FR-05 
+GOV-03 An account cannot show as fully governed until it has an 
+accountable owner. 
+Must P2b FR-38 
+GOV-05 Every change of accountable owner shall be logged with user, 
+date, old value and new value. 
+Must P2b FR-46 
+ 
+5.10 Data routes and Mono linking 
+DATA ROUTES AND MONO LINKING 
+ID REQUIREMENT PRIORITY PHASE BRD 
+LNK-01 The system shall hold the Mono bank coverage list and assign 
+each account a data route: Mono for covered banks, and the 
+SharePoint statement folder for banks Mono does not cover. An 
+account with no working route is shown as unavailable, never as 
+synced. 
+Must P1 FR-21 
+LNK-03 Linking an account to Mono is done in Mono, outside VGG OS. 
+When a linked account is received from Mono, the system shall 
+save the Mono account ID against the ERP record and run Mono 
+Account Match to confirm the account belongs to the expected 
+company; a mismatch raises a task to Treasury. 
+Must P2a FR-03 
+LNK-04 The system shall consume Mono webhooks (connected, 
+updated, reauthorised, unlinked) and raise a task when a 
+connection needs re-authorising or is unlinked. 
+Must P2a FR-21, FR-35 
+LNK-05 For statement-route accounts, the system shall watch the 
+company's SharePoint statement folder, apply naming rules 
+(company, bank, account, period), parse each file with that 
+bank's parser, and read the closing balance and statement end 
+date. 
+Must P2a FR-28, FR-41 \n\n===== PAGE 17 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 17 
+DATA ROUTES AND MONO LINKING 
+ID REQUIREMENT PRIORITY PHASE BRD 
+LNK-06 Files that cannot be parsed, or that do not match a register 
+account, shall be rejected with a reason and a task to the 
+admin. 
+Must P2a FR-30 
+LNK-07 Each statement-route account shall have a due date, set by 
+Central Ops as a route setting; a missing file by that date marks 
+the account stale (CHK-03). 
+Must P2a FR-23 
+LNK-08 The SFTP route via VigiPay shall feed the same parser and 
+checks as the folder when it is available. 
+Should Future FR-42 
+ 
+5.11 Mono account matching and Treasury reporting 
+MONO ACCOUNT MATCHING AND TREASURY REPORTING 
+ID REQUIREMENT PRIORITY PHASE BRD 
+REC-01 The system shall match Mono accounts to ERP accounts on 
+canonical bank and account number, and list unknown, missing 
+or mismatched accounts as a work queue. Unknown accounts 
+never enter the register automatically. 
+Must P2a FR-40 
+REC-02 Each mismatch shall show the values in each source, when it was 
+first seen and who is resolving it. 
+Should P2a FR-40 
+REC-04 The system shall publish governed register, balance and data-
+health data in the warehouse for Treasury reporting in VGG OS, 
+with the as-at time on every figure. 
+Must P2a FR-43 
+REC-05 Mono transactions shall be available for Business Central bank 
+reconciliation in a later phase, subject to the ERP team 
+confirming it is workable. 
+Could Future Later phase 
+ 
+5.12 Statement route: SharePoint folder 
+For banks Mono does not cover, statement files are the data source. The platform has no statement upload. It 
+integrates with SharePoint and pulls the files from the designated SharePoint folders. The requirements below add 
+how the folders are read, how files are checked, and how a statement becomes a balance. 
+STATEMENT ROUTE: SHAREPOINT FOLDER 
+ID REQUIREMENT PRIORITY PHASE BRD 
+STM-01 The system shall pull statement files from one SharePoint statement 
+library with a folder per company, through a SharePoint integration. 
+The platform has no statement upload function. Folder access is 
+managed in SharePoint, and users see statements in the platform 
+only within their VGG OS access. 
+Must P2a New 
+STM-02 Each file shall be picked up within [1 hour] of being added to the 
+folder, and its result (loaded, rejected or duplicate) shall be shown to 
+the account owner and recorded. 
+Must P2a New 
+STM-03 The system shall keep a list of supported file types and statement 
+layouts per bank [confirm PDF, Excel and CSV per bank], and record 
+which parser version loaded each file. 
+Must P2a New 
+STM-04 For each statement-route account, the system shall show which 
+periods have files and flag any gap between periods. 
+Must P2a New \n\n===== PAGE 18 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 18 
+STATEMENT ROUTE: SHAREPOINT FOLDER 
+ID REQUIREMENT PRIORITY PHASE BRD 
+STM-05 The system shall check that each statement's opening balance equals 
+the previous statement's closing balance. A mismatch raises a task to 
+the account owner and Treasury and does not overwrite the earlier 
+balance. 
+Must P2a New 
+STM-06 The original file shall stay in SharePoint unchanged after loading and 
+be linked to the balance loaded from it. A corrected file for the same 
+period is loaded as a new version; the old version is kept. 
+Must P2a New 
+STM-07 A balance loaded from a statement shall show as at the statement 
+end date and be labelled Statement and show SharePoint as its 
+source, so no one reads it as a current balance. 
+Must P2a New 
+STM-08 When a file overlaps one already loaded, the system shall load only 
+the new transactions and show the counts of new and duplicate lines. 
+Should Future New 
+ 
+5.13 Data freshness and sync status 
+DATA FRESHNESS AND SYNC STATUS 
+ID REQUIREMENT PRIORITY PHASE BRD 
+SYN-01 The system shall record every balance pull per account: time, 
+outcome, source (Mono or SharePoint), Mono data status where 
+the source is Mono (available, processing, failed, partial, 
+unavailable) and reason. For SharePoint, each file load is 
+recorded with its result (loaded, rejected or duplicate). 
+Must P2a FR-24 
+SYN-02 Each account shall carry one sync status, applied the same way 
+everywhere: Synced (latest scheduled update succeeded with full 
+data), Partial (update returned partial data, or the scheduled 
+weekly pull has not completed at its due time), Failed (update 
+failed or unavailable, or no new data for longer than the stale 
+threshold, default 10 days for Mono accounts, configurable by 
+Central Ops). 
+Must P2a FR-19, FR-20 
+SYN-03 Each subsidiary shall show data health as accounts Synced in the 
+latest scheduled cycle over accounts expected, as a count and %. 
+Sync health shows any account that did not sync when it was 
+due. 
+Must P2a FR-19 
+SYN-04 The register shall be the list of accounts expected to send data; 
+any expected account not reporting shall be flagged. 
+Must P2a FR-21 
+SYN-05 A coverage view shall list accounts by route and status, including 
+unlinked accounts, accounts needing re-authorisation and 
+accounts at uncovered banks. 
+Should P1 FR-21 
+SYN-06 A partial or failed pull shall never change an account's stored 
+dormancy status. 
+Must P2b FR-25 
+ 
+ 
+ 
+ 
+ 
+ 
+ \n\n===== PAGE 19 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 19 
+5.14 Dormancy status (as given by the bank) 
+VGG OS does not calculate dormancy. It records and shows the dormancy status each bank gives for an account, 
+and acts on it. Each bank's own definition applies. 
+DORMANCY STATUS (AS GIVEN BY THE BANK) 
+ID REQUIREMENT PRIORITY PHASE BRD 
+DOR-01 The system shall record, for each account, the dormancy status the 
+bank provides, using the bank's own label (for example Active, 
+Inactive or Dormant), with the date the bank gave it and the source. 
+Must Future FR-26 
+DOR-02 The system shall not calculate, infer or override dormancy. Where a 
+bank has given no status, the account shows "Not provided by bank". 
+Must Future FR-25 
+DOR-04 Users shall be able to filter accounts, and see counts on the group 
+summary, by bank-provided dormancy status. 
+Should Future FR-26 
+DOR-05 When the bank-provided status for an account is Inactive or Dormant, 
+the owner shall get a task to choose keep, reactivate or close, with a 
+reason, within [30] days, escalating to Treasury if not done. 
+Must Future FR-26 
+ 
+5.15 Daily checks and tasks 
+DAILY CHECKS AND TASKS 
+ID REQUIREMENT PRIORITY PHASE BRD 
+CHK-01 Unlinked: an ERP account at a covered bank with no working 
+Mono link or statement route shall raise a task to VGG OS Admin 
+to link it in Mono. 
+Must P2b FR-21 
+CHK-02 Unknown: bank data for an account not in the ERP shall raise a 
+task to Treasury and Internal Audit. 
+Must P2b FR-03, FR-33 
+CHK-03 Stale: a linked account with no new balance beyond its threshold 
+(10 days by default for Mono accounts), or a re-authorisation or 
+unlink event, shall raise a task to the accountable owner. 
+Must P2b FR-22, FR-23 
+CHK-04 Ungoverned: an account with no owner or closed in the ERP but 
+still showing balance or activity shall raise a task to Treasury. 
+Must P2b FR-39 
+CHK-05 Each task shall have an assignee, deadline and status (open, in 
+progress, resolved, escalated), and shall escalate to Treasury 
+when overdue. Deadlines are configurable per check. 
+Must P2b FR-35 
+CHK-06 A task shall close automatically when the next daily run finds the 
+condition cleared, and keep its history. 
+Should P2b FR-24 
+CHK-07 Each daily run shall be logged: start, end, accounts checked, tasks 
+raised and closed, and errors. A failed run shall alert Central Ops. 
+Must P2b FR-24 
+ 
+5.16 Notifications 
+NOTIFICATIONS 
+ID REQUIREMENT PRIORITY PHASE BRD 
+NOT-01 The system shall notify owners and group stakeholders of tasks, data 
+gaps and unexpected status changes. 
+Must P2b FR-35 
+NOT-02 Administrators shall configure who is notified for each rule, and users 
+choose their channel within their role. 
+Should P2b FR-36 \n\n===== PAGE 20 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 20 
+NOTIFICATIONS 
+ID REQUIREMENT PRIORITY PHASE BRD 
+NOT-03 Overdue tasks shall escalate to Treasury, and a weekly digest of open 
+exceptions shall go to Treasury. 
+Must P2b FR-35 
+NOT-04 Notifications shall be delivered in VGG OS; until VGG OS tasks are 
+ready, by email or Teams. 
+Must P2b FR-35 
+NOT-05 The system shall alert Treasury and Central Ops when a subsidiary's 
+data health falls below 95% in 24 hours (configurable). 
+Must P2b FR-22 
+ 
+5.17 Governance view 
+GOVERNANCE VIEW 
+ID REQUIREMENT PRIORITY PHASE BRD 
+GV-01 VGG OS shall provide a governance view for the board and group 
+leadership showing, per company and for the group, the share of 
+accounts that are known (in the ERP), owned, have a working data 
+route and are current. 
+Must P3 FR-38 
+GV-02 The view shall list the gaps: accounts with no owner, unclear status, no 
+expected data, unknown accounts, and overdue tasks. 
+Must P3 FR-39 
+GV-03 The view shall show the trend of these measures over time, so 
+progress can be seen between board meetings. 
+Should P3 O11 
+GV-04 The view shall export to PDF for board packs. Internal Audit is 
+consulted on its content before go-live. 
+Must P3 FR-38 
+5.18 Filters, currency and export 
+FILTERS, CURRENCY AND EXPORT 
+ID REQUIREMENT PRIORITY PHASE BRD 
+GEN-01 Every view shall have an as-at date or period filter, with presets 
+(today, last week, last month, month-end), that updates every tile, 
+chart and table. 
+Must P2a FR-09 
+GEN-02 Every view shall have company, bank, currency, account type and 
+status filters, carried across views. 
+Must P1 FR-11 
+GEN-03 Balances shall show in source currency and converted to NGN and 
+USD, with the rate source and date shown. 
+Must P2a FR-07 
+GEN-04 The register, balances, tasks and data-health status shall export to 
+Excel, CSV and PDF, within the user's access scope and with masked 
+numbers. 
+Should P2a FR-37 
+GEN-05 Users shall be able to save a filtered view and run a report for 
+selected companies, banks and measures. 
+Could Future FR-37 
+ 
+ 
+ \n\n===== PAGE 21 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 21 
+5.19 Access, privacy and audit 
+ACCESS, PRIVACY AND AUDIT 
+ID REQUIREMENT PRIORITY PHASE BRD 
+SEC-01 Access shall be role-based and scoped as in section 3 and decision D7. 
+Subsidiary users see only their own company; designated group roles 
+see all. 
+Must P1 FR-44 
+SEC-02 Users shall sign in through VGG OS single sign-on , and access shall be 
+reviewed each quarter. 
+Must P1 NFR 
+SEC-03 Account numbers shall be masked by default, showing only the first 
+and last two digits. A full number is shown only to roles that hold the 
+reveal permission (section 5.21, PRM-01 to PRM-07); each reveal is 
+logged [roles: D7]. 
+Must P1 FR-45 
+SEC-04 Internal Audit shall have read-only access to everything, including logs. Must P1 FR-46 
+SEC-05 The system shall log every login, account view, number reveal, export, 
+governance change and configuration change, and let Internal Audit 
+search and export the log. 
+Must P1 FR-46 
+SEC-06 Central Ops shall manage access, routes, thresholds and alert rules 
+without seeing balances or transactions [TBC]. 
+Should P1 FR-44 
+SEC-07 Bank credentials and Mono keys shall never be shown to users or 
+stored in application code. 
+Must P2a NFR 
+ 
+5.20 Data history and warehouse storage 
+VGG OS keeps a full copy of bank data in the warehouse (section 8). The requirements below make that copy a 
+complete history, so Treasury can filter by period and the group can build reports and analysis from it. SYN-01 already 
+records every pull as a log entry; these requirements store the data itself. 
+DATA HISTORY AND WAREHOUSE STORAGE 
+ID REQUIREMENT PRIORITY PHASE BRD 
+WHS-01 The system shall store every balance pull in the warehouse as 
+received, whether it comes from Mono or from a SharePoint 
+statement file: source (Mono or SharePoint), ERP account key, time 
+pulled, run ID and the raw payload. For SharePoint, the payload is the 
+balance read from the file, with the file name and a link to the original 
+file. 
+Must P2a New 
+WHS-02 Stored pulls shall be append-only. A later pull never overwrites or 
+deletes an earlier one; a correction is added as a new record linked to 
+the one it corrects. 
+Must P2a New 
+WHS-03 Every balance pull, from Mono or from a SharePoint statement, shall 
+be stored as a dated snapshot (account, balance, currency, source 
+(Mono or SharePoint), as-at time, pulled time). For a statement 
+balance the as-at time is the statement end date, so the balance for 
+any past date can be reproduced. 
+Must P2a New 
+WHS-04 Transactions shall be stored once per account and linked to the pull 
+that first loaded them. A transaction seen again in a later pull is 
+recognised and not counted twice. 
+Must Future New 
+WHS-05 Failed, partial and empty pulls shall be stored too, with outcome and 
+reason, so the history shows gaps as they were (SYN-01, SYN-06). 
+Must P2a New \n\n===== PAGE 22 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 22 
+DATA HISTORY AND WAREHOUSE STORAGE 
+ID REQUIREMENT PRIORITY PHASE BRD 
+WHS-06 Every stored row shall carry the ERP account key, company, bank and 
+data route as at the time of the pull, so history stays correct after an 
+account is relinked or changes route. 
+Must P2a New 
+WHS-07 The warehouse shall provide reporting views that filter history by 
+period, company, bank, currency, account type and route, and 
+compare periods (for example month-end to month-end). 
+Should P2b New 
+WHS-08 The system shall build periodic summaries from stored history on a 
+schedule and keep them: balances per pull and month-end balances. 
+Should P3 New 
+WHS-09 History shall be kept for the retention period in section 8.5 [TBC]. 
+Older pulls move to archive and are not deleted before that period 
+ends. 
+Must P2a New 
+WHS-10 Raw pull history shall be open only to Treasury, the Central Ops data 
+administrator and Internal Audit. Subsidiary users see their own 
+company's data only (SEC-01). 
+Must P2a New 
+WHS-11 Other VGG OS reporting and analysis shall read the history through 
+governed views that show the as-at time of every figure. 
+Could P3 New 
+ 
+5.21 Roles and permissions 
+ROLES AND PERMISSIONS 
+ID REQUIREMENT PRIORITY PHASE BRD 
+PRM-01 A full account number shall be visible only to users whose role holds 
+the reveal permission. Users without it never see the full number in any 
+screen, statement view, export, email or notification. 
+Must P1 FR-45 
+PRM-02 A user with the permission shall reveal one account's number at a time 
+by choosing Show full number. The number is masked again after [30 
+seconds] or when the user leaves the page. 
+Must P1 FR-45 
+PRM-03 Exports and audit packs shall show masked numbers unless the 
+exporting user holds the reveal permission and the accounts are within 
+their scope. 
+Must P1 New 
+PRM-04 Permissions shall be set per role, not per person, and every role shall 
+have a scope: whole group, own company or own accounts. An 
+exception for one person needs Treasury approval and is logged. 
+Must P1 FR-44 
+PRM-05 Treasury shall approve which roles hold the reveal permission. The 
+Central Ops administrator assigns users to roles but cannot reveal 
+numbers or see balances. Every grant and removal is logged. 
+Must P1 New 
+PRM-06 The reveal permission shall be reviewed in the quarterly access review 
+(SEC-02), and Internal Audit shall have a report of who revealed which 
+account and when. 
+Should P1 New 
+PRM-07 Notifications and emails shall never contain a full account number. Must P1 New 
+ \n\n===== PAGE 23 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 23 
+ 
+Permissions by role 
+PERMISSIONS BY ROLE 
+ROLE SCOPE FULL ACCOUNT 
+NUMBER 
+BALANCES AND 
+TRANSACTIONS 
+CAN CHANGE CANNOT 
+Treasury lead Whole group Yes, logged Yes Governance details 
+for any company, 
+escalated tasks, 
+role approvals 
+Change ERP fields 
+Group finance 
+analyst 
+Whole group Yes, logged Yes Mono match 
+exceptions, exports 
+Change 
+governance details 
+or rules 
+Internal auditor Whole group Yes, logged Yes, read-only Nothing Change any data 
+Partner or Group 
+CFO 
+Whole group No Summary views Nothing Reveal numbers, 
+change data 
+Subsidiary 
+leadership 
+Own company No Company summary Nothing Reveal numbers, 
+change data 
+Subsidiary finance 
+lead 
+Own company Yes, logged Yes Account owners, 
+task reassignment, 
+own-company 
+audit pack 
+See other 
+companies; change 
+ERP fields 
+Account owner Own accounts Yes, logged Yes Updates on their 
+exception tasks 
+See accounts they 
+do not own 
+Manco nominee Companies they 
+are assigned 
+[confirm] 
+No No Governance details 
+for ERP accounts 
+Reveal numbers, 
+see balances 
+Central Ops 
+administrator 
+Whole group No No Users and roles, 
+links, thresholds, 
+alert recipients 
+Reveal numbers, 
+see balances (SEC-
+06) 
+ 
+  \n\n===== PAGE 24 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 24 
+6. User journeys and flows 
+6.1 How data flows 
+The ERP is the guest list and the bank data is the door: an account must exist in the ERP before it is expected to 
+send data. All data lands in the VGG OS data warehouse, which runs the checks and serves every view. 
+ 
+6.2 Journey 1: an account from opening to closure (happy path) 
+1. Request (outside VGG OS). The subsidiary requests the account from the bank. Approvals and the board 
+resolution are handled outside VGG OS. 
+2. Record. The account is created in Business Central (or TYMS), outside VGG OS. 
+3. Register. The next daily read adds it to the register as "awaiting data route" and raises a set-up task (CHK-01). 
+4. Owner. The accountable owner is recorded in VGG OS (GOV-01). 
+5. Route. For a Mono-covered bank, the account is linked in Mono, outside VGG OS. VGG OS receives the link, 
+saves the Mono account ID and runs Account Match (LNK-03). For other banks, a statement due date is set 
+and the files are read from the company's SharePoint folder (LNK-05). 
+6. Run. Mono balances are pulled weekly and the ERP is read daily. The account shows Synced in every view. 
+7. Close (outside VGG OS). The account is closed in the ERP. VGG OS reads the Closed status on the next daily 
+read and shows it; if a closed account still shows a balance, a task is raised (CHK-04). 
+6.3 Journey 2: Treasury's daily review 
+1. Treasury opens the group summary. Tiles show balances, data health and exception counts with their as-at 
+dates. 
+2. Treasury opens an exception count (for example, 3 unknown accounts) and sees the list with task owners and 
+deadlines. 
+3. Treasury drills from group to company to account, and downloads a statement where needed. 
+4. Escalated tasks wait in Treasury's queue; Treasury reassigns, comments or resolves them. 
+\n\n===== PAGE 25 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 25 
+6.4 Journey 3: an account owner acts on a task 
+1. The owner receives a notification (VGG OS, or email or Teams until VGG OS tasks are live) naming the account, 
+the issue, the action and the deadline. 
+2. The owner opens the task from the Bank accounts tab, sees the account detail and acts: re-links in Mono, 
+confirms the statement is in the SharePoint folder, or records a decision on the bank-provided dormancy 
+status. 
+3. The next daily run confirms the condition has cleared and closes the task. If the deadline passes first, the task 
+escalates to Treasury. 
+6.5 Journey 4: a subsidiary manages its own accounts 
+1. Finance lead, weekly. Opens the Bank accounts tab on the company's VGG OS page and lands in the 
+company workspace. Reviews balances by bank, open tasks and governance coverage. 
+2. Finance lead, as needed. Reassigns tasks to the right account owner, updates an owner when someone 
+leaves, and checks that statements for uncovered banks are in the SharePoint folders. 
+3. Account owners. Act on their tasks and record dormancy decisions; the next daily run clears what has been 
+fixed. 
+4. Subsidiary leadership, monthly or before a board. Opens the company summary: cash by bank and 
+currency, accounts by status, governance coverage and anything overdue. Follows up with the finance lead on 
+any gap. 
+5. At audit. The finance lead downloads the company audit pack instead of compiling it by hand. 
+6. When something stays unresolved. Overdue tasks escalate to Treasury, which follows up with the 
+subsidiary's finance lead and, if needed, its leadership. 
+6.6 Alternate and exception paths 
+ALTERNATE AND EXCEPTION PATHS 
+SITUATION WHAT HAPPENS REQUIREMENT 
+Account appears in bank data but not 
+in the ERP 
+Shown as Unknown; task to Treasury and Internal Audit; 
+not added to the register 
+CHK-02 
+Account in the ERP but no data arrives Shown as Unlinked; task to Central Ops CHK-01 
+Mono connection needs re-authorising 
+or is unlinked 
+Route status changes; task to the owner; balances marked 
+stale 
+LNK-04, CHK-03 
+Mono returns partial or failed data Status Partial or Failed; the stored dormancy status is 
+unchanged 
+SYN-02, SYN-06 
+Statement file late Account marked stale on its due date; task to the owner LNK-07 
+Statement file unreadable or for an 
+unknown account 
+Rejected with a reason; task to the account owner LNK-06 
+Account Match fails at linking Link held; task to Treasury LNK-03 
+ERP shows Closed but bank data shows 
+activity or balance 
+Shown as Ungoverned; task to Treasury CHK-04 
+Account has no owner Shown as Ungoverned; task to Treasury GOV-03, CHK-04 
+Daily run fails Previous results stay visible with their time; Central Ops 
+alerted 
+CHK-07 
+ \n\n===== PAGE 26 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 26 
+7. Data model 
+The ERP is the system of record for accounts. Everything else is held in the VGG OS data warehouse against the ERP 
+account key, including a full copy of bank data so the group never depends on Mono to hold it. 
+8.1 Entities and relationships 
+ENTITIES AND RELATIONSHIPS 
+ENTITY WHAT IT IS KEY RELATIONSHIPS SYSTEM OF RECORD 
+Company A VGG subsidiary Has many accounts, users and 
+owners 
+VGG OS entity registry 
+Bank A bank on the group bank list Has many accounts; has a coverage 
+route (Mono or statement) 
+Data warehouse 
+(configuration) 
+Account One bank account Belongs to one company and one 
+bank; has one governance record, 
+many balances, transactions, 
+statements, sync events and tasks 
+Business Central or TYMS 
+Governance record Details the ERP does not hold One per account Data warehouse [D3] 
+Balance snapshot A balance at a point in time Many per account Data warehouse (copied from 
+Mono, or read from 
+SharePoint statements) 
+Transaction One bank transaction Many per account; may come from 
+Mono or a statement file 
+Data warehouse 
+Statement file A file received for an account and 
+period 
+Many per account; produces 
+transactions 
+SharePoint (file), data 
+warehouse (record) 
+Mono link Connection of an account to 
+Mono 
+Zero or one per account Mono (ID), data warehouse 
+(status) 
+Sync event One pull, webhook or file load Many per account Data warehouse 
+Task An action raised by a check Many per account; assigned to one 
+user 
+VGG OS 
+Audit log entry A user action Many per user and account Data warehouse 
+ 
+8.2 Key fields 
+KEY FIELDS 
+ENTITY KEY FIELDS SENSITIVE 
+Account ERP account ID, source ERP, company, bank, account name, 
+account number, currency, type, status read from the ERP, 
+date opened, date closed, statement due date (statement-
+route accounts) 
+Account number: confidential, 
+encrypted, masked 
+Governance record Accountable owner, governance status Owner is personal data 
+Balance snapshot Account, amount in source currency, NGN, USD, rate, rate 
+date, as-at time, route, source (Mono or SharePoint), Mono 
+data status (Mono only), statement file link (SharePoint 
+only) 
+Confidential financial data 
+Transaction Account, date and time, value date, reference, narration, 
+money in, money out, running balance, initiator tag, tag 
+source, source 
+Confidential; narrations can hold 
+counterparty personal data \n\n===== PAGE 27 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 27 
+KEY FIELDS 
+ENTITY KEY FIELDS SENSITIVE 
+Statement file Account, period, file name, received date, status (accepted, 
+rejected), reason 
+Confidential 
+Mono link Mono account ID, linked date, linked by, Account Match 
+result, connection status 
+Mono ID: confidential 
+Sync event Account, time, route, outcome, Mono data status, reason None 
+Task Type, account, assignee, deadline, status, escalated, history None 
+Audit log entry User, action, object, time, outcome Personal data (user) 
+ 
+8.3 Status values 
+STATUS VALUES 
+STATUS VALUES SET BY 
+Lifecycle As held in the ERP; Closed is shown when the ERP 
+closes the account 
+ERP 
+Activity As given by the bank, for example Active, Inactive, 
+Dormant; or Not provided by bank 
+Bank 
+Sync Synced, Partial, Failed (rule in SYN-02) Pipeline 
+Route Awaiting route, Linked, Needs re-authorisation, 
+Unlinked, Statement route 
+Linking and webhooks 
+Governance Governed, Ungoverned Daily checks 
+Task Open, In progress, Resolved, Escalated Tasks 
+ 
+8.4 Calculated measures 
+CALCULATED MEASURES 
+MEASURE DEFINITION 
+Total balance Sum of latest balances of accounts in scope at the as-at date, converted at that 
+date's rate 
+Money in / out Sum of credits / debits in the period, for accounts with transaction data only 
+Transaction volume Count of transactions in the period 
+Data health Accounts Synced in the latest scheduled cycle ÷ accounts expected × 100 
+Share of group balance Bank or company balance ÷ group balance × 100 
+Days since activity As-at date minus last customer-initiated transaction date 
+Governed coverage Governed accounts with a working route and current data ÷ accounts in the register 
+× 100 
+ 
+ \n\n===== PAGE 28 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 28 
+9. Edge cases and non-functional requirements 
+9.1 Edge cases 
+EDGE CASES 
+CASE EXPECTED BEHAVIOUR 
+Company with no accounts yet Views show zero accounts and an onboarding prompt, not an error 
+Account in both Business Central and TYMS Flagged as a duplicate difference (REC-01); counted once 
+Same account number at two banks Matched on bank plus account number, never number alone 
+Bank name spelled differently across sources Mapped to the group bank list; unmapped names raise a 
+configuration task 
+Foreign-currency account Balance kept in source currency and converted; missing rate shows 
+"rate unavailable", not zero [D9] 
+Overlapping statement files Duplicate transactions removed on date, amount, reference and 
+running balance 
+Statement period gap Gap shown on the account timeline; stale task if past due 
+Negative or overdrawn balance Shown as negative and highlighted 
+As-at date before an account was opened or after it 
+closed 
+Account excluded from totals for that date 
+Mono returns data for a closed account Ungoverned task (CHK-04) 
+User belongs to two companies Sees both, and only those 
+Owner leaves the company Their accounts show as Ungoverned until reassigned; open tasks 
+move to Treasury 
+Large export Exports over [10,000] rows run in the background and notify when 
+ready 
+ 
+9.2 Non-functional requirements 
+NON-FUNCTIONAL REQUIREMENTS 
+ID AREA REQUIREMENT 
+NFR-01 Performance Views load within [3 seconds] for at least 200 accounts; filters update within [2 
+seconds]. 
+NFR-02 Freshness Mono balances pulled once a week, on a day of the week to be decided [D2]; the 
+ERP and TYMS read and the daily checks run every day; statement files processed 
+within [one working day]; daily checks complete before [08:00 WAT]. 
+NFR-03 Availability Available during group working hours [target: 99%, confirm]. A failure at one bank 
+or route does not hide or delay the rest. 
+NFR-04 Security Bank data encrypted in transit and at rest; credentials and Mono keys in a secrets 
+store; quarterly access review. 
+NFR-05 Least privilege Read-only access to bank and ERP data; no ability to move funds, change mandates 
+or change ERP records. 
+NFR-06 Data protection DPIA under the NDPA completed before go-live; processing within each bank's 
+terms and the Mono agreement. 
+NFR-07 Auditability Audit, sync and task logs complete and tamper-evident, retained per section 8.5. 
+NFR-08 Resilience Full copy of bank data in the warehouse; the statement route can take over any 
+Mono bank. Backups allow recovery to the previous day [confirm RPO and RTO]. \n\n===== PAGE 29 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 29 
+NON-FUNCTIONAL REQUIREMENTS 
+ID AREA REQUIREMENT 
+NFR-09 Scalability 200 accounts today; adding a company, bank or route is configuration, not 
+redesign. 
+NFR-10 Maintainability Thresholds, rules, deadlines, recipients, bank lists and rate sources configurable by 
+Central Ops without code changes. 
+NFR-11 Usability Owners complete routine tasks without training; colour indicators always carry a 
+text label; screens work on current desktop browsers and adapt to tablets. 
+NFR-12 Observability Every pull, file load, daily run and webhook is logged with outcome; failures alert 
+Central Ops; a health page shows the last run of each job. 
+NFR-13 Support Named business owner and support owner after go-live; support hours and 
+response times agreed. 
+ 
+10. Compliance and controls 
+The product handles confidential bank data and personal data, so it is held to a regulated standard. Regulatory 
+points below are to be confirmed with Legal and Compliance. 
+10.2 Controls 
+CONTROLS 
+CONTROL TYPE REQUIREMENT 
+Role-based access with company scoping Preventive SEC-01 
+Account number masking with logged reveal Preventive, detective SEC-03 
+No write access to ERP or banks Preventive REG-02, NFR-05 
+Mono Account Match at linking Preventive LNK-03 
+Unknown account check Detective CHK-02 
+Ungoverned account check (no accountable owner) Detective CHK-04, GOV-03 
+ERP difference work queue Detective REC-01 
+Owner decision on bank-provided dormancy status, with 
+escalation 
+Detective, corrective DOR-05 
+Never change a stored dormancy status from partial or failed 
+data 
+Preventive SYN-06 
+Full audit log, searchable by Internal Audit Detective SEC-05 
+Quarterly access review Detective SEC-02 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ \n\n===== PAGE 30 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 30 
+11. Dependencies and integrations 
+The Business Central permission and the reconciled account inventory gate everything else. VGG OS tasks do not 
+gate the pilot, because alerts can go by email or Teams until they are ready. 
+11.1 Integrations 
+INTEGRATIONS 
+INTEGRATION DIRECTION WHAT MOVES CREDENTIALS OR ACCESS 
+TO OBTAIN 
+OWNER 
+Business Central Read Bank account list and 
+details 
+New read endpoints; 
+read-only service account 
+ERP CoE 
+TYMS Read Bank account list for 
+TYMS companies 
+API or export access 
+[confirm method] 
+ERP CoE 
+Mono Connect and 
+Account Match 
+Read Mono account ID, 
+ownership check, 
+connection status 
+Mono app and secret 
+keys; per-account login 
+holder consent 
+Central Ops 
+Mono balance (and, 
+subject to D1, 
+transactions and 
+statements) 
+Read Balances, data status Mono keys; signed SLA Architect 
+Mono webhooks Inbound Connected, updated, 
+reauthorised, unlinked 
+events 
+Webhook endpoint and 
+signing secret 
+Architect 
+SharePoint statement 
+folder 
+Read Statement files for 
+uncovered banks 
+App permission to the 
+folder; folder per 
+company 
+Central Ops 
+VigiPay SFTP Read Statement files SFTP keys and host 
+whitelisting 
+Architect, VigiPay 
+VGG OS identity and roles Platform Sign-in, roles, company 
+scope 
+VGG OS role model VGG OS programme 
+VGG OS tasks and 
+notifications 
+Platform Tasks and alerts VGG OS capability VGG OS programme 
+Email or Teams Outbound Interim alerts Service mailbox or Teams 
+connector 
+Central Ops 
+Treasury reporting Outbound Governed register, 
+balances and data health 
+Warehouse views VGG OS programme 
+ 
+  \n\n===== PAGE 31 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 31 
+12. Delivery phases 
+Delivery runs in five phases, with P2 split so that subsidiaries see their data before detection and alerts are 
+switched on. Each milestone ships something that can be shown working, and each phase's gate must pass before 
+the next starts. Dates beyond those already set are to be confirmed once VGG OS and ERP capacity is confirmed. 
+12.1 Phases 
+PHASES 
+PHASE DELIVERS EXIT GATE 
+P0 Product discovery and 
+approvals 
+Balances-only scope and phase gates approved; 
+build dependencies and integration contracts (ERP 
+and TYMS read, Mono balance access, warehouse, 
+identity, FX source) with named owners 
+Scope and technical contracts approved; 
+D6 agreed 
+P1 ERP account inventory and 
+access 
+Daily ERP and TYMS read; view-only register with 
+search and filters; bank coverage and balance route 
+inventory; group account counts; single sign-on and 
+scoped access; masked numbers with timed reveal; 
+audit log 
+Daily ERP register live for in-scope 
+companies; search, company scoping 
+and masking tested; account counts 
+shown 
+P2a Mono balance integration 
+and views 
+Receiving Mono links and ownership check; 
+matching Mono accounts to ERP accounts; reading 
+balances from SharePoint statement folders for 
+banks Mono does not cover; scheduled balance 
+pulls, snapshots and pull history; as-at date and FX 
+conversion; sync status and coverage; group, 
+company, bank and account balance views; 
+company workspace and leadership summary; 
+filters and export; integration security; pilot and 
+first-wave onboarding 
+Mono accounts linked and matched; 
+balance pulls, snapshots and health 
+working; access scoping tested; first-
+wave companies onboarded and trained 
+P2b Governance checks, 
+exceptions and alerts 
+Governance details form; ungoverned flags; new 
+and closed account detection; stale balance 
+detection; daily control checks; exception tasks with 
+reassignment and escalation; notifications and 
+data-health alerts 
+Checks pass for 10 consecutive working 
+days before escalation is switched on; 
+owners act on tasks within the agreed 
+time (K13) 
+P3 Group governance 
+reporting 
+ERP status history; governed coverage; governance 
+gaps across subsidiaries; board and audit reports; 
+operating handover 
+Coverage and gaps shown per 
+subsidiary; Internal Audit review 
+complete; board-ready summary 
+produced 
+ 
+  \n\n===== PAGE 32 =====\n 
+ 
+Bank Account Governance: Product Requirements Document  |  Draft for review Page 32 
+Annex 
+C. Glossary 
+GLOSSARY 
+TERM MEANING 
+ERP Business Central and TYMS together; the system of record for account details 
+VGG OS The group operating platform and user channel 
+Data warehouse The VGG OS store that stages ERP and bank data and runs the daily checks 
+Register The view-only list of all subsidiary bank accounts in VGG OS 
+Governance details The accountable owner, held against the ERP record 
+Accountable owner Named person in a subsidiary responsible for an account 
+Manco nominee Person who creates new accounts in Business Central after opening 
+Data route How bank data arrives: Mono, statement folder or SFTP via VigiPay 
+Mono account ID Permanent ID Mono returns when an account is linked 
+Customer-initiated 
+transaction 
+A transaction the account holder started; not charges, interest or reversals 
+Inactive / dormant Status given by the bank. VGG OS records it and does not calculate it 
+Daily check Scheduled comparison of the ERP list with bank data that raises tasks 
+DPIA Data protection impact assessment under the NDPA 
+Subsidiary workspace A company's own area in VGG OS, opened from the Bank accounts tab, where it sees and 
+manages its own register, accounts, tasks, statements and governance coverage 
+ 

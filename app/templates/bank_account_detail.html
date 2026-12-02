@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_fmt.html" import when, n %}
+{% from "_asof.html" import asof_group %}
+{% block title %}{{ account.bank_name }} · VGG OS{% endblock %}
+{% block body %}
+{% set owner = account.accountable_owner or "" %}
+{% set owner_initials = (owner.split()|map("first")|join)[:2]|upper if owner else "—" %}
+{% set sync_ok = account.sync_status == "Synced" %}
+{% set route_code = (account.data_route or "")|upper %}
+{% set is_unlinked = account.route_status in ("Awaiting route", "Unlinked") or route_code in ("", "UNASSIGNED") %}
+{% set governed = account.governance_status == "Governed" %}
+{% set pv = period_view %}
+{% set as_at = pv.key if pv else 'today' %}
+
+<nav class="crumbs" aria-label="Breadcrumb">
+  <a href="/?as_at={{ as_at }}" data-prefetch>Group summary</a><span aria-hidden="true">/</span>
+  <span>{{ account.entity_name }}</span><span aria-hidden="true">/</span>
+  <a href="/bank-accounts?as_at={{ as_at }}" data-prefetch>Accounts register</a><span aria-hidden="true">/</span>
+  <span>{{ account.bank_name }}</span>
+</nav>
+
+<header class="page-head">
+  <div class="page-head-copy">
+    <h1>{{ account.bank_name }}</h1>
+    <div class="meta-row">
+      <span>{{ account.entity_name }}</span>
+      <span aria-hidden="true">·</span>
+      <span>{{ account.bank_institution }}</span>
+      <span aria-hidden="true">·</span>
+      <span class="mono small" id="account-number-display" data-masked="{{ account.account_number_masked }}">{{ account.account_display }}</span>
+      {% if can_reveal %}
+      <button type="button" class="btn btn-secondary btn-compact" id="reveal-number" data-reveal-url="/bank-accounts/{{ account.bank_account_id }}/reveal" data-csrf="{{ csrf }}">Show full number</button>
+      {% endif %}
+      <span class="{% if is_unlinked %}pill-warn{% elif sync_ok %}pill-ok{% else %}pill-warn{% endif %}">
+        <span class="dot {% if is_unlinked %}dot-warn{% elif sync_ok %}dot-ok{% else %}dot-warn{% endif %}" aria-hidden="true"></span>
+        {% if is_unlinked %}Not linked · {{ account.route_status }}{% else %}{{ account.route_status }}{% endif %}
+      </span>
+    </div>
+  </div>
+  <div class="page-actions">
+    {{ asof_group(pv, "/bank-accounts/" ~ account.bank_account_id) }}
+    <a class="btn btn-secondary" href="/bank-movements?account_id={{ account.bank_account_id }}" data-prefetch>{{ icon('movements') }}Movements</a>
+    <a class="btn btn-secondary" href="/bank-accounts?as_at={{ as_at }}" data-prefetch>Back to register</a>
+  </div>
+</header>
+
+{% if is_unlinked %}
+<section class="info-banner tone-warn" role="status">
+  <strong>Not linked to Mono.</strong>
+  <span>Awaiting data route. This account is in the Business Central register. Link to Mono or a statement route when that workflow is live.</span>
+</section>
+{% endif %}
+{% if not governed %}
+<section class="info-banner tone-warn" role="status">
+  <strong>Governance incomplete.</strong>
+  <span>No accountable owner is assigned. Assign an owner in the governance workflow when that step is live.</span>
+</section>
+{% endif %}
+
+<section class="panel panel-tight account-artboard" aria-label="Overview">
+  <h2>Overview</h2>
+  <div class="status-grid">
+    <div class="status-tile tone-neutral">
+      <div>
+        <span class="label">Balance</span>
+        <span class="note">Closing balance in {{ account.currency_code }}</span>
+      </div>
+      <div>
+        {% if account.book_balance_text and account.book_balance_text != "Not available" %}
+        <span class="value">{{ account.currency_code }} {{ account.book_balance_text }}</span>
+        {% else %}
+        <span class="value placeholder-value">Not available</span>
+        <span class="note">No data route yet. This is not a zero balance.</span>
+        {% endif %}
+        {% if account.book_balance_lcy_text and account.currency_code != 'NGN' %}
+        <span class="note">LCY {{ account.book_balance_lcy_text }}</span>
+        {% endif %}
+        <span class="note">As at {{ pv.label if pv else "Today" }} · book balance from BC</span>
+      </div>
+    </div>
+    <div class="status-tile tone-neutral">
+      <div>
+        <span class="label">Status</span>
+        <span class="note">Lifecycle · activity</span>
+      </div>
+      <div>
+        <span class="value status-inline">
+          <span class="dot {% if account.lifecycle_status == 'Open' %}dot-ok{% else %}dot-warn{% endif %}" aria-hidden="true"></span>
+          {{ account.lifecycle_status }}
+        </span>
+        <span class="note">{{ account.activity_status }}</span>
+      </div>
+    </div>
+    <div class="status-tile tone-neutral">
+      <div>
+        <span class="label">Sync health</span>
+        <span class="note">Data pull status</span>
+      </div>
+      <div>
+        <span class="value status-inline">
+          <span class="dot {% if sync_ok %}dot-ok{% elif account.sync_status == 'Partial' %}dot-info{% else %}dot-warn{% endif %}" aria-hidden="true"></span>
+          {{ account.sync_status }}
+        </span>
+        <span class="note">Last update {{ when(account.last_update, false) if account.last_update else "Not available" }}</span>
+      </div>
+    </div>
+    <div class="status-tile tone-neutral">
+      <div>
+        <span class="label">Data source</span>
+        <span class="note">How this account is read</span>
+      </div>
+      <div>
+        <span class="value">{% if is_unlinked %}Not linked{% else %}{{ account.route_status }}{% endif %}</span>
+        <span class="note">{{ account.data_route or "UNASSIGNED" }} · id {{ account.bc_account_id or "—" }}</span>
+      </div>
+    </div>
+    <div class="status-tile tone-neutral">
+      <div>
+        <span class="label">Money in</span>
+        <span class="note">{{ pv.label if pv else "Today" }}</span>
+      </div>
+      <div>
+        <span class="value placeholder-value">{{ pv.money_in_text if pv else "0" }}</span>
+        <span class="note">{{ pv.money_note if pv else "Not available until bank feeds are live" }}</span>
+      </div>
+    </div>
+    <div class="status-tile tone-neutral">
+      <div>
+        <span class="label">Money out</span>
+        <span class="note">{{ pv.label if pv else "Today" }}</span>
+      </div>
+      <div>
+        <span class="value placeholder-value">{{ pv.money_out_text if pv else "0" }}</span>
+        <span class="note">{{ n(pv.tx_count if pv else 0) }} transactions</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="detail-grid">
+  <section class="detail-card detail-main" aria-labelledby="erp-h">
+    <div class="panel-head">
+      <h2 id="erp-h">Account details</h2>
+      <span class="meta">From Business Central, read-only</span>
+    </div>
+    <dl class="detail-dl">
+      <div><dt>Account name</dt><dd>{{ account.bank_name }}</dd></div>
+      <div><dt>Account number</dt><dd class="mono" id="account-number-detail" data-masked="{{ account.account_number_masked }}">{{ account.account_display }}</dd></div>
+      <div><dt>Company</dt><dd>{{ account.entity_name }}</dd></div>
+      <div><dt>Bank</dt><dd>{{ account.bank_institution }}</dd></div>
+      <div><dt>Account type</dt><dd>{{ account.account_type }}</dd></div>
+      <div><dt>Purpose</dt><dd>{{ account.purpose }}</dd></div>
+      <div><dt>Currency</dt><dd>{{ account.currency_code }}</dd></div>
+      <div><dt>BC account id</dt><dd class="mono">{{ account.bc_account_id or "—" }}</dd></div>
+    </dl>
+  </section>
+  <section class="detail-card detail-side" aria-labelledby="gov-h">
+    <div class="panel-head">
+      <h2 id="gov-h">Governance details</h2>
+      <span class="status-inline {% if governed %}pill-ok{% else %}pill-warn{% endif %}">
+        <span class="dot {% if governed %}dot-ok{% else %}dot-warn{% endif %}" aria-hidden="true"></span>
+        {% if governed %}Fully governed{% else %}Governance incomplete{% endif %}
+      </span>
+    </div>
+    <div class="owner-card">
+      <span class="avatar" aria-hidden="true">{{ owner_initials }}</span>
+      <div>
+        <div class="label">Accountable owner</div>
+        <div class="name">{{ account.accountable_owner or "Not assigned" }}</div>
+      </div>
+    </div>
+    <dl class="detail-dl">
+      <div><dt>Data route</dt><dd>{{ account.route_status }}</dd></div>
+      <div><dt>Link status</dt><dd>{{ account.link_status or ("Awaiting data route" if is_unlinked else "—") }}</dd></div>
+      <div><dt>Sync status</dt><dd>{{ account.sync_status }}</dd></div>
+      <div><dt>Ledger entries</dt><dd>{{ n(account.entries) }}</dd></div>
+    </dl>
+  </section>
+</div>
+
+<section class="detail-card" aria-labelledby="tx-h">
+  <div class="panel-head">
+    <h2 id="tx-h">Transactions</h2>
+    <span class="pill-info">{% if account.entries %}Business Central ledger{% else %}Coming soon{% endif %}</span>
+  </div>
+  {% if account.entries %}
+  <p class="lead">{{ n(account.entries) }} ledger entries are available for this account from Business Central. Bank-feed transactions stay empty until Mono or statement routes are live.</p>
+  <div class="page-actions">
+    <a class="btn btn-primary" href="/bank-movements?account_id={{ account.bank_account_id }}" data-prefetch>{{ icon('movements') }}Open movements</a>
+  </div>
+  {% else %}
+  <div class="coming-soon">
+    <strong>Transactions are coming soon</strong>
+    <p>Balances and governance above stay up to date from the Business Central register. Bank feed transactions will appear here once Mono or statement routes are live. Counts stay at 0.</p>
+  </div>
+  {% endif %}
+</section>
+
+<section class="detail-card" aria-labelledby="life-h">
+  <h2 id="life-h">Lifecycle log</h2>
+  <ol class="lifecycle">
+    <li>
+      <span class="when">{{ when(account.last_update, false) if account.last_update else "—" }}</span>
+      <span class="what"><strong>Last update.</strong> Sync {{ account.sync_status|lower }}; {{ n(account.entries) }} ledger entries on file. Activity: {{ account.activity_status }}.</span>
+      <span class="who">Daily read</span>
+    </li>
+    {% if is_unlinked %}
+    <li>
+      <span class="when">Open</span>
+      <span class="what"><strong>Set-up task open.</strong> Awaiting data route. Link to Mono or a statement file when that workflow is live.</span>
+      <span class="who">Treasury</span>
+    </li>
+    {% endif %}
+    <li>
+      <span class="when">Register</span>
+      <span class="what"><strong>Joined the register.</strong> Read from Business Central{% if account.bc_account_id %} as {{ account.bc_account_id }}{% endif %}.</span>
+      <span class="who">Daily read</span>
+    </li>
+  </ol>
+</section>
+{% endblock %}

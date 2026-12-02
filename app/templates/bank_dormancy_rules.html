@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_fmt.html" import n %}
+{% from "_asof.html" import asof_group %}
+{% block title %}Dormancy rules · VGG OS{% endblock %}
+{% block body %}
+{% set pv = period_view %}
+<header class="page-head">
+  <div class="page-head-copy">
+    <h1>Dormancy rules</h1>
+    <p class="lead">VGG OS records the dormancy status each bank provides. It does not calculate dormancy. Rules below are stored for when bank-provided statuses start arriving. As at {{ pv.label if pv else "Today" }}.</p>
+  </div>
+  <div class="page-actions">
+    {{ asof_group(pv, "/bank-dormancy-rules", {"entity": entity_code}) }}
+  </div>
+</header>
+
+<section class="panel" aria-label="Dormancy summary">
+  <h2>Overview</h2>
+  <div class="status-grid">
+    <div class="status-tile tone-ok">
+      <span class="label">Active (bank)</span>
+      <span class="note">Bank-provided status</span>
+      <span class="value placeholder-value">0</span>
+    </div>
+    <div class="status-tile tone-warn">
+      <span class="label">Inactive (bank)</span>
+      <span class="note">Bank-provided status</span>
+      <span class="value placeholder-value">0</span>
+    </div>
+    <div class="status-tile tone-err">
+      <span class="label">Dormant (bank)</span>
+      <span class="note">Bank-provided status</span>
+      <span class="value placeholder-value">0</span>
+    </div>
+    <div class="status-tile tone-neutral">
+      <span class="label">Not provided by bank</span>
+      <span class="note">All accounts today</span>
+      <span class="value">{{ n(account_count or 0) }}</span>
+    </div>
+  </div>
+</section>
+
+<section class="panel-white" aria-label="Group rule">
+  <div class="panel-head">
+    <h2>Group default rule</h2>
+    <span class="meta">Stored configuration · not used to calculate status</span>
+  </div>
+  {% if rule %}
+  <dl class="detail-dl">
+    <div><dt>Enabled</dt><dd>{% if rule.enabled %}Yes{% else %}No{% endif %}</dd></div>
+    <div><dt>Inactive after (months)</dt><dd>{{ rule.inactive_after_months if rule.inactive_after_months is not none else "—" }}</dd></div>
+    <div><dt>Dormant after (months)</dt><dd>{{ rule.dormant_after_months if rule.dormant_after_months is not none else "—" }}</dd></div>
+    <div><dt>Note</dt><dd>{{ rule.note or "—" }}</dd></div>
+    <div><dt>Source</dt><dd>Group default (bank-provided status preferred when present)</dd></div>
+  </dl>
+  {% else %}
+  <div class="coming-panel">
+    <strong>No dormancy rule loaded</strong>
+    <p>When a group default is stored it will show here. Account activity status remains “Not provided by bank” until banks supply a status.</p>
+  </div>
+  {% endif %}
+</section>
+
+<section class="panel-white">
+  <div class="panel-head">
+    <h2>Accounts by bank-provided status</h2>
+  </div>
+  <div class="table-wrap mid">
+    <table class="data">
+      <thead>
+        <tr>
+          <th>Status</th>
+          <th class="num">Accounts</th>
+          <th>Filter</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Active</td>
+          <td class="num placeholder-value">0</td>
+          <td><span class="muted">Not available yet</span></td>
+        </tr>
+        <tr>
+          <td>Inactive</td>
+          <td class="num placeholder-value">0</td>
+          <td><span class="muted">Not available yet</span></td>
+        </tr>
+        <tr>
+          <td>Dormant</td>
+          <td class="num placeholder-value">0</td>
+          <td><span class="muted">Not available yet</span></td>
+        </tr>
+        <tr>
+          <td>Not provided by bank</td>
+          <td class="num">{{ n(account_count or 0) }}</td>
+          <td><a class="table-link" href="/bank-accounts" data-prefetch>View register</a></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

@@ -6,14 +6,12 @@
 {% block body %}
 <header class="page-head page-head-tools">
   <div class="page-head-copy">
-    <p class="eyebrow">Banks</p>
     <h1>Bank movements</h1>
-    <p class="lead">Posted bank ledger activity by account and period.</p>
+    <p class="lead">Posted bank ledger activity by account and period, read from Business Central.</p>
   </div>
   <div class="page-actions head-tools">
     <form method="get" action="/bank-movements" class="period-form period-form-wide" aria-label="Filter movements">
-      <label class="field compact grow">
-        <span>Account</span>
+      <label class="field-stack grow">Account
         <select name="account_id">
           <option value="">All accounts</option>
           {% for account in accounts %}
@@ -21,12 +19,16 @@
           {% endfor %}
         </select>
       </label>
-      <label class="field compact"><span>Year</span><input type="number" name="year" value="{{ year or '' }}" inputmode="numeric" min="2000" max="2100" placeholder="YYYY"></label>
-      <label class="field compact"><span>Month</span><input type="number" name="month" value="{{ month or '' }}" inputmode="numeric" min="1" max="12" placeholder="MM"></label>
-      <button type="submit" class="btn btn-primary btn-small">Apply</button>
+      <label class="field-stack">Year
+        <input type="number" name="year" value="{{ year or '' }}" inputmode="numeric" min="2000" max="2100" placeholder="YYYY">
+      </label>
+      <label class="field-stack">Month
+        <input type="number" name="month" value="{{ month or '' }}" inputmode="numeric" min="1" max="12" placeholder="MM">
+      </label>
+      <button type="submit" class="btn btn-primary">Apply</button>
     </form>
     {% if report.total_rows and can_export %}
-    <a class="btn btn-secondary btn-small" href="/bank-movements.csv{% if account_id or year %}?{% endif %}{% if account_id %}account_id={{ account_id }}{% endif %}{% if account_id and year %}&amp;{% endif %}{% if year and month %}year={{ year }}&amp;month={{ month }}{% endif %}">{{ icon('download') }}CSV</a>
+    <a class="btn btn-secondary" href="/bank-movements.csv{% if account_id or year %}?{% endif %}{% if account_id %}account_id={{ account_id }}{% endif %}{% if account_id and year %}&amp;{% endif %}{% if year and month %}year={{ year }}&amp;month={{ month }}{% endif %}">{{ icon('download') }}CSV</a>
     {% endif %}
   </div>
   {% if months %}
@@ -39,28 +41,32 @@
   {% endif %}
 </header>
 
-<section class="kpis" aria-label="Movement totals">
-  <div class="kpi tone-green">
-    <span class="kpi-top"><span class="kpi-label">Entries</span><span class="kpi-icon">{{ icon('movements') }}</span></span>
-    <span class="kpi-value">{{ n(report.total_rows) }}</span>
-    <span class="kpi-hint">{% if report.truncated %}First {{ report.rows|length }} shown{% elif year and month %}{{ period(year, month) }}{% else %}All periods{% endif %}</span>
-  </div>
-  <div class="kpi tone-teal">
-    <span class="kpi-top"><span class="kpi-label">Accounts</span><span class="kpi-icon">{{ icon('bank') }}</span></span>
-    <span class="kpi-value">{{ n(report.summary|length) }}</span>
-    <span class="kpi-hint">In this filter</span>
-  </div>
-  <div class="kpi tone-blue">
-    <span class="kpi-top"><span class="kpi-label">Lines loaded</span><span class="kpi-icon">{{ icon('list') }}</span></span>
-    <span class="kpi-value">{{ n(report.rows|length) }}</span>
-    <span class="kpi-hint">On this page</span>
+<section class="panel" aria-label="Movement totals">
+  <h2>Overview</h2>
+  <div class="status-grid">
+    <div class="status-tile tone-ok">
+      <span class="label">Entries</span>
+      <span class="note">{% if report.truncated %}First {{ report.rows|length }} shown{% elif year and month %}{{ period(year, month) }}{% else %}All periods{% endif %}</span>
+      <span class="value">{{ n(report.total_rows) }}</span>
+    </div>
+    <div class="status-tile tone-neutral">
+      <span class="label">Accounts</span>
+      <span class="note">In this filter</span>
+      <span class="value">{{ n(report.summary|length) }}</span>
+    </div>
+    <div class="status-tile tone-info">
+      <span class="label">Lines loaded</span>
+      <span class="note">On this page</span>
+      <span class="value">{{ n(report.rows|length) }}</span>
+    </div>
   </div>
 </section>
 
 {% if report.summary %}
-<section class="card">
-  <div class="card-head">
-    <div class="card-title">{{ icon('list') }}<div><h2>By account</h2><p class="meta">Inflow, outflow, and net for the current filter.</p></div></div>
+<section class="panel-white">
+  <div class="panel-head">
+    <h2>By account</h2>
+    <p class="meta">Inflow, outflow, and net for the current filter.</p>
   </div>
   <div class="table-wrap mid">
     <table class="data">
@@ -70,7 +76,14 @@
       <tbody>
         {% for item in report.summary %}
         <tr>
-          <td>{{ item.bank_name }}<div class="cell-sub mono">{{ item.account_display }}</div></td>
+          <td>
+            {% if item.bank_account_id %}
+            <a class="table-link" href="/bank-accounts/{{ item.bank_account_id }}" data-prefetch>{{ item.bank_name }}</a>
+            {% else %}
+            {{ item.bank_name }}
+            {% endif %}
+            <div class="cell-sub mono">{{ item.account_display }}</div>
+          </td>
           <td class="mono">{{ item.currency_code or "—" }}</td>
           <td class="num">{{ n(item.entries) }}</td>
           <td class="num tabular">{{ item.inflow_text }}</td>
@@ -86,9 +99,10 @@
 </section>
 {% endif %}
 
-<section class="card">
-  <div class="card-head">
-    <div class="card-title">{{ icon('movements') }}<div><h2>Ledger lines</h2><p class="meta">Newest posting date first.</p></div></div>
+<section class="panel-white">
+  <div class="panel-head">
+    <h2>Ledger lines</h2>
+    <p class="meta">Newest posting date first.</p>
   </div>
   {% if report.rows %}
   <div class="table-wrap tall">
@@ -124,7 +138,7 @@
     </table>
   </div>
   {% if report.truncated %}
-  <div class="card-body"><p class="muted small">Showing the newest {{ report.rows|length }} of {{ report.total_rows }} rows. Export CSV for the full filter.</p></div>
+  <p class="table-note">Showing the newest {{ report.rows|length }} of {{ report.total_rows }} rows. Export CSV for the full filter.</p>
   {% endif %}
   {% else %}
   <div class="empty">{{ icon('inbox') }}<p>No bank ledger entries match this filter.</p></div>

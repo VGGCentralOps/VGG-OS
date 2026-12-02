@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_fmt.html" import n %}
+{% from "_asof.html" import asof_group %}
+{% block title %}Governance coverage · VGG OS{% endblock %}
+{% block body %}
+{% set cov = coverage or {} %}
+{% set ex = exceptions or {} %}
+{% set pv = period_view %}
+<header class="page-head">
+  <div class="page-head-copy">
+    <h1>Governance coverage</h1>
+    <p class="lead">Accounts by data route and sync status, including unlinked accounts and accounts needing re-authorisation{% if active_entity %} for {{ active_entity.name }}{% endif %}. As at {{ pv.label if pv else "Today" }}.</p>
+  </div>
+  <div class="page-actions">
+    {{ asof_group(pv, "/bank-coverage", {"entity": entity_code}) }}
+    <a class="btn btn-secondary" href="/bank-accounts" data-prefetch>Accounts register</a>
+  </div>
+</header>
+
+<section class="panel" aria-label="Coverage summary">
+  <h2>Overview</h2>
+  <div class="status-grid">
+    <div class="status-tile tone-neutral">
+      <span class="label">Accounts</span>
+      <span class="note">In the register</span>
+      <span class="value">{{ n(cov.total or 0) }}</span>
+    </div>
+    <div class="status-tile tone-ok">
+      <span class="label">Synced</span>
+      <span class="note">ERP list + route healthy</span>
+      <span class="value">{{ n(cov.synced_count or 0) }}</span>
+    </div>
+    <div class="status-tile tone-warn">
+      <span class="label">Unlinked</span>
+      <span class="note">Awaiting data route</span>
+      <span class="value">{{ n(ex.unlinked or 0) }}</span>
+    </div>
+    <div class="status-tile tone-warn">
+      <span class="label">Ungoverned</span>
+      <span class="note">No accountable owner</span>
+      <span class="value">{{ n(ex.ungoverned or cov.ungoverned or 0) }}</span>
+    </div>
+    <div class="status-tile tone-info">
+      <span class="label">Uncovered banks</span>
+      <span class="note">Banks with no live feed coverage yet</span>
+      <span class="value placeholder-value">0</span>
+    </div>
+    <div class="status-tile tone-neutral">
+      <span class="label">Needs re-authorisation</span>
+      <span class="note">Stale Mono or statement links</span>
+      <span class="value">{{ n(ex.stale or 0) }}</span>
+    </div>
+  </div>
+</section>
+
+<div class="split-2">
+  <section class="panel-white">
+    <div class="panel-head"><h2>By data route</h2><a href="/bank-accounts" data-prefetch>Open register</a></div>
+    <ul class="coverage-list">
+      {% for label, count in cov.by_route or [] %}
+      <li><span>{{ label }}</span><span class="tabular">{{ n(count) }}</span></li>
+      {% else %}
+      <li><span>No route data yet</span><span class="tabular">0</span></li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="panel-white">
+    <div class="panel-head"><h2>By sync status</h2></div>
+    <ul class="coverage-list">
+      {% for label, count in cov.by_sync or [] %}
+      <li><span>{{ label }}</span><span class="tabular">{{ n(count) }}</span></li>
+      {% else %}
+      <li><span>No sync data yet</span><span class="tabular">0</span></li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+
+<section class="panel-white" aria-label="Coverage gaps">
+  <div class="panel-head">
+    <h2>Coverage gaps</h2>
+    <span class="meta">Live feed coverage and bank provider mapping stay empty until Mono / statement routes are on.</span>
+  </div>
+  <div class="table-wrap mid">
+    <table class="data">
+      <thead>
+        <tr>
+          <th>Gap</th>
+          <th class="num">Accounts</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Unlinked (awaiting route)</td>
+          <td class="num">{{ n(ex.unlinked or 0) }}</td>
+          <td><a class="table-link" href="/bank-accounts?route=Awaiting+route" data-prefetch>View in register</a></td>
+        </tr>
+        <tr>
+          <td>Needs re-authorisation / stale</td>
+          <td class="num">{{ n(ex.stale or 0) }}</td>
+          <td><a class="table-link" href="/bank-accounts?sync=Failed" data-prefetch>View in register</a></td>
+        </tr>
+        <tr>
+          <td>Ungoverned (no owner)</td>
+          <td class="num">{{ n(ex.ungoverned or 0) }}</td>
+          <td><a class="table-link" href="/bank-accounts?owner=(ungoverned)" data-prefetch>View in register</a></td>
+        </tr>
+        <tr>
+          <td>Uncovered banks</td>
+          <td class="num placeholder-value">0</td>
+          <td><span class="muted">Not available yet</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

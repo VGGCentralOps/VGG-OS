@@ -9,6 +9,9 @@
 {% set dataset_counts = dataset_counts or [] %}
 {% set gl_entries = gl_entries or [] %}
 {% set bank_ledger = bank_ledger or [] %}
+{% set runs = runs or [] %}
+{% set blockers = blockers or [] %}
+{% set sync_running = sync_running or false %}
 {% set dataset_labels = {
   "generalLedgerSetups": "G/L setups",
   "accountingPeriods": "Accounting periods",
@@ -22,10 +25,9 @@
   "glBalancesByPeriod": "G/L balances by period"
 } %}
 <header class="page-head">
-  <div>
-    <p class="eyebrow">Finance</p>
+  <div class="page-head-copy">
     <h1>Books</h1>
-    <p class="lead">Companies, accounts, banks, and ledger activity.</p>
+    <p class="lead">Companies, accounts, banks, and ledger activity from Business Central.</p>
   </div>
   <div class="page-actions">
     <a class="btn btn-secondary" href="/trial-balance" data-prefetch>{{ icon('scale') }}Trial balance</a>
@@ -33,33 +35,113 @@
   </div>
 </header>
 
-<section class="kpis" aria-label="Books summary">
-  <div class="kpi tone-blue">
-    <span class="kpi-top"><span class="kpi-label">Companies</span><span class="kpi-icon">{{ icon('books') }}</span></span>
-    <span class="kpi-value">{{ n(totals.companies) }}</span>
+{% if sync_running %}
+<section class="info-banner" data-refresh-seconds="5" role="status">
+  <strong>A pull is running.</strong>
+  <span>This page refreshes until it finishes.</span>
+</section>
+{% endif %}
+
+<section class="panel-white" aria-labelledby="pull-h">
+  <div class="panel-head">
+    <h2 id="pull-h">Run a pull</h2>
+    <p class="meta">Posting-date range and reconciliation month. GET only; checkpoint moves after commit.</p>
   </div>
-  <div class="kpi tone-violet">
-    <span class="kpi-top"><span class="kpi-label">G/L accounts</span><span class="kpi-icon">{{ icon('list') }}</span></span>
-    <span class="kpi-value">{{ n(totals.accounts) }}</span>
+  {% if not can_sync %}
+  <p class="info-banner tone-warn">Your account can view runs but cannot start a pull.</p>
+  {% elif blockers %}
+  <div class="info-banner tone-warn">
+    <strong>Business Central is not called from this server yet.</strong>
+    <ul>{% for blocker in blockers %}<li>{{ blocker }}</li>{% endfor %}</ul>
   </div>
-  <div class="kpi tone-teal">
-    <span class="kpi-top"><span class="kpi-label">Bank accounts</span><span class="kpi-icon">{{ icon('bank') }}</span></span>
-    <span class="kpi-value">{{ n(totals.bank_accounts) }}</span>
+  {% else %}
+  <form method="post" action="/sync" class="register-filters">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <label>Scope
+      <select name="scope">
+        <option value="all" selected>All companies</option>
+        <option value="one">Advancly only</option>
+      </select>
+    </label>
+    <label>From
+      <input type="date" name="date_from" value="2023-12-01" required>
+    </label>
+    <label>To
+      <input type="date" name="date_to" value="2026-09-30" required>
+    </label>
+    <label>Check year
+      <input type="number" name="year" inputmode="numeric" min="2000" max="2100" value="2025" required>
+    </label>
+    <label>Check month
+      <input type="number" name="month" inputmode="numeric" min="1" max="12" value="1" required>
+    </label>
+    <button type="submit" class="btn btn-primary" {% if sync_running %}disabled{% endif %}>{{ icon('play') }}Run pull</button>
+  </form>
+  {% endif %}
+  {% if runs %}
+  <div class="table-wrap mid mt">
+    <table class="data">
+      <thead>
+        <tr>
+          <th>Run</th><th>Company</th><th>Stream</th><th>Status</th><th>Started</th>
+          <th class="num">Read</th><th class="num">Accepted</th><th class="num">Rejected</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in runs[:12] %}
+        <tr>
+          <td class="mono">{{ row.id }}</td>
+          <td>{{ row.company_name or "—" }}</td>
+          <td>{{ row.endpoint_code or "—" }}</td>
+          <td>{{ row.status }}</td>
+          <td class="nowrap">{{ when(row.started_at, true) }}</td>
+          <td class="num">{{ n(row.rows_read or 0) }}</td>
+          <td class="num">{{ n(row.rows_accepted or 0) }}</td>
+          <td class="num">{{ n(row.rows_rejected or 0) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
-  <div class="kpi tone-green">
-    <span class="kpi-top"><span class="kpi-label">G/L entries</span><span class="kpi-icon">{{ icon('scale') }}</span></span>
-    <span class="kpi-value">{{ n(totals.gl_entries) }}</span>
-  </div>
-  <div class="kpi tone-amber">
-    <span class="kpi-top"><span class="kpi-label">Bank ledger</span><span class="kpi-icon">{{ icon('movements') }}</span></span>
-    <span class="kpi-value">{{ n(totals.bank_ledger_entries) }}</span>
+  {% endif %}
+</section>
+
+<section class="panel" aria-label="Books summary">
+  <h2>Overview</h2>
+  <div class="status-grid">
+    <div class="status-tile tone-neutral">
+      <span class="label">Companies</span>
+      <span class="note">In books coverage</span>
+      <span class="value">{{ n(totals.companies) }}</span>
+    </div>
+    <div class="status-tile tone-neutral">
+      <span class="label">G/L accounts</span>
+      <span class="note">Chart of accounts</span>
+      <span class="value">{{ n(totals.accounts) }}</span>
+    </div>
+    <div class="status-tile tone-neutral">
+      <span class="label">Bank accounts</span>
+      <span class="note">In the register</span>
+      <span class="value">{{ n(totals.bank_accounts) }}</span>
+    </div>
+    <div class="status-tile tone-neutral">
+      <span class="label">G/L entries</span>
+      <span class="note">Loaded ledger lines</span>
+      <span class="value">{{ n(totals.gl_entries) }}</span>
+    </div>
+    <div class="status-tile tone-neutral">
+      <span class="label">Bank ledger</span>
+      <span class="note">Movement lines</span>
+      <span class="value">{{ n(totals.bank_ledger_entries) }}</span>
+    </div>
   </div>
 </section>
 
-<div class="dash-grid">
-  <section class="card" id="companies">
-    <div class="card-head">
-      <div class="card-title">{{ icon('books') }}<div><h2>Companies</h2><p class="meta">Entity codes and ledger volume</p></div></div>
+<div class="split-2">
+  <section class="panel-white" id="companies">
+    <div class="panel-head">
+      <h2>Companies</h2>
+      <p class="meta">Entity codes and ledger volume</p>
     </div>
     {% if companies %}
     <div class="table-wrap mid">
@@ -78,7 +160,7 @@
           {% for row in companies %}
           <tr>
             <td>
-              <a class="entry" href="/books?entity={{ row.entity_code }}" data-prefetch>{{ row.entity_name }}</a>
+              <a class="table-link" href="/books?entity={{ row.entity_code }}" data-prefetch>{{ row.entity_name }}</a>
               <div class="cell-sub mono">{{ row.entity_code }}{% if active_entity and row.entity_code == active_entity.code %} · viewing{% endif %}</div>
             </td>
             <td class="num">{{ n(row.accounts or 0) }}</td>
@@ -96,10 +178,10 @@
     {% endif %}
   </section>
 
-  <section class="card">
-    <div class="card-head">
-      <div class="card-title">{{ icon('scale') }}<div><h2>Recent G/L</h2><p class="meta">Newest {{ sample_limit or 25 }} lines</p></div></div>
-      <a class="btn btn-ghost btn-small" href="/trial-balance" data-prefetch>Trial balance</a>
+  <section class="panel-white">
+    <div class="panel-head">
+      <h2>Recent G/L</h2>
+      <a href="/trial-balance" data-prefetch>Trial balance</a>
     </div>
     {% if gl_entries %}
     <div class="table-wrap mid">
@@ -122,10 +204,10 @@
     {% endif %}
   </section>
 
-  <section class="card">
-    <div class="card-head">
-      <div class="card-title">{{ icon('movements') }}<div><h2>Recent bank ledger</h2><p class="meta">Newest {{ sample_limit or 25 }} lines</p></div></div>
-      <a class="btn btn-ghost btn-small" href="/bank-movements" data-prefetch>Movements</a>
+  <section class="panel-white">
+    <div class="panel-head">
+      <h2>Recent bank ledger</h2>
+      <a href="/bank-movements" data-prefetch>Movements</a>
     </div>
     {% if bank_ledger %}
     <div class="table-wrap mid">
@@ -149,9 +231,10 @@
   </section>
 
   {% if dataset_counts %}
-  <section class="card" id="datasets">
-    <div class="card-head">
-      <div class="card-title">{{ icon('list') }}<div><h2>Datasets</h2><p class="meta">Master-record counts</p></div></div>
+  <section class="panel-white" id="datasets">
+    <div class="panel-head">
+      <h2>Datasets</h2>
+      <p class="meta">Master-record counts</p>
     </div>
     <div class="table-wrap mid">
       <table class="data">
@@ -171,8 +254,11 @@
   {% endif %}
 
   {% if dimensions %}
-  <section class="card">
-    <div class="card-head"><div class="card-title">{{ icon('filter') }}<div><h2>Cost and revenue centres</h2><p class="meta">Dimension codes in use</p></div></div></div>
+  <section class="panel-white">
+    <div class="panel-head">
+      <h2>Cost and revenue centres</h2>
+      <p class="meta">Dimension codes in use</p>
+    </div>
     <div class="table-wrap mid">
       <table class="data">
         <thead><tr><th>Kind</th><th>Code</th><th>Name</th></tr></thead>

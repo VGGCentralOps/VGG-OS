@@ -270,10 +270,22 @@ class SyncService:
             self._require_metadata(conn, client)
             skipped_sets: list[str] = []
             synced = 0
+            failed_companies: list[str] = []
             for target in targets:
                 self.company_key = target["id"].lower()
-                company = self._bind_company(conn, instance, target)
-                company_skipped = self._sync_company(conn, client, company, actor, date_from, date_to, year, month)
+                display = target.get("displayName") or target.get("name") or target["id"]
+                try:
+                    company = self._bind_company(conn, instance, target)
+                    company_skipped = self._sync_company(
+                        conn, client, company, actor, date_from, date_to, year, month
+                    )
+                except (BcError, SyncFailure, PrecisionError) as exc:
+                    # Multi-company pulls should continue; one bad company must not abort the rest.
+                    detail = redact(str(exc), self.settings.secret_values())
+                    failed_companies.append(f"{display}: {detail}")
+                    self._notice(conn, "ERROR", f"{display} sync failed. {detail}")
+                    print(f"company failed {target['id']} {detail}", flush=True)
+                    continue
                 for item in company_skipped:
                     if item not in skipped_sets:
                         skipped_sets.append(item)
@@ -285,6 +297,10 @@ class SyncService:
             )
             if skipped_sets:
                 message += " Not published by this API, so not loaded: " + ", ".join(skipped_sets) + "."
+            if failed_companies:
+                message += f" Failed {len(failed_companies)} compan{'y' if len(failed_companies) == 1 else 'ies'}."
+                self._notice(conn, "WARNING", message + " " + " | ".join(failed_companies[:5]))
+                return SyncOutcome("finished" if synced else "failed", message, listed)
             self._notice(conn, "WARNING" if skipped_sets else "INFO", message)
             return SyncOutcome("finished", message, listed)
         except (ConfigError, BcError, SyncFailure, PrecisionError) as exc:
@@ -856,6 +872,17 @@ class SyncService:
         )
         return True
 
+    def _has_bank_prd_columns(self, conn) -> bool:
+        row = conn.execute(
+            """
+            SELECT EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'finance' AND table_name = 'bank_account' AND column_name = 'bank_institution'
+            ) AS ok
+            """
+        ).fetchone()
+        return bool(row and row["ok"])
+
     def _project_bank(self, conn, company, run_id, raw, payload, lcy) -> bool:
         # Prefer the Business Central id. Fall back to account number only when id is absent.
         # Code must be unique globally, so include the company key — B0010 repeats across companies.
@@ -876,8 +903,20 @@ class SyncService:
             return False
         self._ensure_currency(conn, currency)
         name = blank_text(first_present(payload, "name", "displayName")) or "(not supplied)"
+        from app.queries import infer_bank_institution
+
+        institution = blank_text(
+            first_present(payload, "bankName", "BankName", "bank", "financialInstitution")
+        ) or infer_bank_institution(name)
+        account_type = blank_text(
+            first_present(payload, "accountType", "bankAccountType", "type", "AccountType")
+        ) or None
+        purpose = blank_text(first_present(payload, "purpose", "accountPurpose", "PostingGroup")) or None
+        if not account_type and currency and currency.upper() not in {"NGN", ""}:
+            account_type = "Domiciliary"
         blocked = payload.get("blocked") is True
         local_code = f"bc:{company['external_company_key']}:{bc_id}"
+        prd_cols = self._has_bank_prd_columns(conn)
         mapped = conn.execute(
             """
             SELECT bank_account_id FROM finance.bank_book_mapping
@@ -899,21 +938,34 @@ class SyncService:
         existing = mapped or legacy
         if existing:
             bank_id = existing["bank_account_id"]
-            conn.execute(
-                """
-                UPDATE finance.bank_account
-                SET code = %s, bank_name = %s, account_display = %s, currency_code = %s, active = %s
-                WHERE id = %s
-                """,
-                (local_code, name, masked, currency, not blocked, bank_id),
-            )
+            if prd_cols:
+                conn.execute(
+                    """
+                    UPDATE finance.bank_account
+                    SET code = %s, bank_name = %s, account_display = %s, currency_code = %s, active = %s,
+                        bank_institution = COALESCE(%s, bank_institution),
+                        account_type = COALESCE(%s, account_type),
+                        purpose = COALESCE(%s, purpose)
+                    WHERE id = %s
+                    """,
+                    (local_code, name, masked, currency, not blocked, institution, account_type, purpose, bank_id),
+                )
+            else:
+                conn.execute(
+                    """
+                    UPDATE finance.bank_account
+                    SET code = %s, bank_name = %s, account_display = %s, currency_code = %s, active = %s
+                    WHERE id = %s
+                    """,
+                    (local_code, name, masked, currency, not blocked, bank_id),
+                )
             conn.execute(
                 """
                 UPDATE finance.bank_account_governance
-                SET in_latest_bc_list = true, bc_account_id = %s
+                SET in_latest_bc_list = true, bc_account_id = %s, entity_id = %s
                 WHERE bank_account_id = %s
                 """,
-                (bc_id, bank_id),
+                (bc_id, company["entity_id"], bank_id),
             )
             if mapped is None:
                 conn.execute(
@@ -925,14 +977,30 @@ class SyncService:
                     (bank_id, company["entity_id"], company["id"], bc_id),
                 )
         else:
-            bank_id = conn.execute(
-                """
-                INSERT INTO finance.bank_account (entity_id, code, bank_name, account_display, currency_code, active)
-                VALUES (%s, %s, %s, %s, %s, %s)
-                RETURNING id
-                """,
-                (company["entity_id"], local_code, name, masked, currency, not blocked),
-            ).fetchone()["id"]
+            if prd_cols:
+                bank_id = conn.execute(
+                    """
+                    INSERT INTO finance.bank_account
+                      (entity_id, code, bank_name, account_display, currency_code, active,
+                       bank_institution, account_type, purpose)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    RETURNING id
+                    """,
+                    (
+                        company["entity_id"], local_code, name, masked, currency, not blocked,
+                        institution, account_type, purpose,
+                    ),
+                ).fetchone()["id"]
+            else:
+                bank_id = conn.execute(
+                    """
+                    INSERT INTO finance.bank_account
+                      (entity_id, code, bank_name, account_display, currency_code, active)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    RETURNING id
+                    """,
+                    (company["entity_id"], local_code, name, masked, currency, not blocked),
+                ).fetchone()["id"]
             conn.execute(
                 """
                 INSERT INTO finance.bank_book_mapping
@@ -944,10 +1012,10 @@ class SyncService:
             conn.execute(
                 """
                 INSERT INTO finance.bank_account_governance
-                  (bank_account_id, bc_account_id, accountable_owner, data_route, link_status, in_latest_bc_list)
-                VALUES (%s, %s, NULL, 'UNASSIGNED', 'NO_FEED', true)
+                  (bank_account_id, entity_id, bc_account_id, accountable_owner, data_route, link_status, in_latest_bc_list)
+                VALUES (%s, %s, %s, NULL, 'UNASSIGNED', 'NO_FEED', true)
                 """,
-                (bank_id, bc_id),
+                (bank_id, company["entity_id"], bc_id),
             )
         bank_number = blank_text(first_present(payload, "bankAccountNo", "bankAccountNumber")) or None
         iban = blank_text(payload.get("iban")) or None

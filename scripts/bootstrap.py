@@ -118,6 +118,10 @@ def apply_migrations(name: str) -> None:
         psql(name, "/tmp/vggos-migrate/006_bank_ledger_and_write_scopes.sql")
     if "007_entity_scope_indexes" not in applied:
         psql(name, "/tmp/vggos-migrate/007_entity_scope_indexes.sql")
+    if "008_bank_bc_id_entity_unique" not in applied:
+        psql(name, "/tmp/vggos-migrate/008_bank_bc_id_entity_unique.sql")
+    if "009_bank_governance_prd_fields" not in applied:
+        psql(name, "/tmp/vggos-migrate/009_bank_governance_prd_fields.sql")
     output = psql(name, "/tmp/vggos-pack/tests/001_regression.sql")
     if "FAILED:" in output:
         raise SystemExit(output)

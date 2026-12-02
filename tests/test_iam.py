@@ -462,6 +462,7 @@ def test_allowlist_reports_two_names_for_one_email():
 
 
 def test_register_query_unmask_is_opt_in():
-    assert "bank_account_secret" not in REGISTER_SQL.lower()
+    # Same SQL for both paths; full number is only returned when unmask=True in decorate.
+    assert REGISTER_SQL == UNMASKED_REGISTER_SQL
+    assert "bank_account_secret" in REGISTER_SQL.lower()
     assert "iban" not in UNMASKED_REGISTER_SQL.lower()
-    assert "bank_account_secret" in UNMASKED_REGISTER_SQL.lower()

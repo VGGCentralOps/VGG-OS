@@ -7,6 +7,8 @@ API_ROUTE = "/api/vgg/finance/v1.0"
 ADVANCLY_COMPANY_ID = "74c0cf04-6359-ef11-a85a-7c1e52340759"
 ADVANCLY_WORKBOOK_NAME = "Advancly Technologies NIG Ltd."
 ADVANCLY_ENTITY_CODE = "ADVANCLY"
+# Bank governance "Group view" screens load every bound company.
+GROUP_ENTITY_CODE = "*"
 
 DEV_ISSUER = "https://vggos.vgg.tools/dev-login"
 DEV_SUBJECT = "dev-operator"

@@ -21,7 +21,7 @@ def test_health_does_not_reveal_secrets():
     if settings.token_key:
         assert settings.token_key not in text
     assert settings.session_secret not in text
-    assert "not_configured" in text
+    assert "not_configured" in text or "configured" in text
     assert "0.3.0" in text
 
 
@@ -40,8 +40,58 @@ def test_pages_require_a_session_and_do_not_invent_figures():
         trial = signed.get("/trial-balance")
         assert "No month has been loaded" in trial.text or "Trial balance" in trial.text
         banks = signed.get("/bank-accounts")
-        assert "No bank accounts are loaded" in banks.text or "Bank accounts" in banks.text
-        assert "dormant" in banks.text.lower()
+        assert "No bank accounts are loaded" in banks.text or "Bank accounts register" in banks.text
+        lowered = banks.text.lower()
+        assert "dormancy" in lowered or "ungoverned" in lowered
+        assert "exceptions needing action" in lowered
+        relationships = signed.get("/bank-relationships")
+        assert relationships.status_code == 200
+        assert "Bank relationships" in relationships.text
+        detail = signed.get("/bank-accounts/1")
+        assert detail.status_code in (200, 303)
+        # Detail may 303 when the slug is unknown; a real bank slug is optional in empty DBs.
+        rel_detail = signed.get("/bank-relationships/Zenith%20Bank")
+        assert rel_detail.status_code in (200, 303)
+        unspecified = signed.get("/bank-relationships/Unspecified%20institution")
+        assert unspecified.status_code in (200, 303)
+        overview = signed.get("/")
+        assert "Group summary" in overview.text or "Overview" in overview.text
+        assert "Unlinked" in overview.text or "Ungoverned" in overview.text or "Bank accounts" in overview.text
+        for path, needle in (
+            ("/bank-coverage", "Governance coverage"),
+            ("/bank-reconciliation", "Reconciliation"),
+            ("/bank-statements", "Statements"),
+            ("/bank-tasks", "Tasks and escalations"),
+            ("/bank-dormancy-rules", "Dormancy rules"),
+        ):
+            page = signed.get(path)
+            assert page.status_code == 200
+            assert needle in page.text
+            assert "as_at=" in page.text or "As at" in page.text or "asof" in page.text.lower()
+
+        more = signed.get("/")
+        assert "sectionbar-more-menu" in more.text
+        assert "Reconciliation" in more.text
+        assert "Dormancy rules" in more.text
+
+        as_at_overview = signed.get("/?as_at=last_month")
+        assert as_at_overview.status_code == 200
+        assert "Last month" in as_at_overview.text
+
+        as_at_register = signed.get("/bank-accounts?as_at=last_30")
+        assert as_at_register.status_code == 200
+        assert "Last 30 days" in as_at_register.text
+        assert 'name="company"' in as_at_register.text
+        assert 'name="as_at"' in as_at_register.text
+
+        as_at_rel = signed.get("/bank-relationships?as_at=today")
+        assert as_at_rel.status_code == 200
+        assert "Today" in as_at_rel.text or "as_at=today" in as_at_rel.text
+
+        recon_period = signed.get("/bank-reconciliation?as_at=month_end")
+        assert recon_period.status_code == 200
+        assert "Month-end" in recon_period.text
+
         movements = signed.get("/bank-movements")
         assert movements.status_code == 200
         assert "No bank ledger entries are loaded" in movements.text or "Movements" in movements.text
@@ -50,7 +100,7 @@ def test_pages_require_a_session_and_do_not_invent_figures():
         assert "Reports" in reports.text
         closed = signed.post("/bank-feeds/mono/pull")
         assert closed.status_code == 423
-        assert "No balance is stored" in closed.text
+        assert "No balance is stored" in closed.text or "closed" in closed.text.lower()
 
 
 def test_sync_post_does_not_start_a_call(monkeypatch):

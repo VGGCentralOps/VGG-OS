@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_fmt.html" import n %}
+{% block title %}Bank relationships · VGG OS{% endblock %}
+{% block body %}
+{% set pv = period_view %}
+<header class="page-head">
+  <div class="page-head-copy">
+    <h1>Bank relationships</h1>
+    <p class="lead">Group-wide view of banking relationships, account coverage and balances{% if active_entity %} for {{ active_entity.name }}{% endif %}. Select a bank to open its relationship page. Period: {{ pv.label if pv else "Last 30 days" }}.</p>
+  </div>
+  <div class="page-actions">
+    <form class="register-filters" method="get" action="/bank-relationships">
+      <label>Subsidiary
+        <select name="entity" data-filter-submit>
+          {% for row in shell_entities or [] %}
+          <option value="{{ row.code }}" {% if active_entity and row.code == active_entity.code %}selected{% endif %}>{{ row.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Period
+        <select name="as_at" data-filter-submit>
+          {% for key, label in as_of_choices %}
+          <option value="{{ key }}" {% if pv and pv.key == key %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Currency
+        <select name="currency" data-filter-submit>
+          <option value="">NGN equivalent</option>
+          <option value="NGN" {% if currency_filter == 'NGN' %}selected{% endif %}>NGN</option>
+          <option value="USD" {% if currency_filter == 'USD' %}selected{% endif %}>USD</option>
+        </select>
+      </label>
+    </form>
+    {% if can_export %}<a class="btn btn-secondary" href="/bank-accounts.csv">{{ icon('download') }}Export</a>{% endif %}
+  </div>
+</header>
+
+<section class="panel" aria-label="Overview">
+  <h2>Overview</h2>
+  <div class="status-grid">
+    <div class="status-tile tone-neutral">
+      <span class="label">Banks</span>
+      <span class="note">Banking relationships</span>
+      <span class="value">{{ n(report.bank_count) }}</span>
+    </div>
+    <div class="status-tile tone-neutral">
+      <span class="label">Accounts</span>
+      <span class="note">Monitored in the register</span>
+      <span class="value">{{ n(report.account_count) }}</span>
+    </div>
+    <div class="status-tile tone-ok">
+      <span class="label">Active</span>
+      <span class="note">Marked active in BC</span>
+      <span class="value">{{ n(report.active_count) }}</span>
+    </div>
+    <div class="status-tile tone-warn">
+      <span class="label">Inactive</span>
+      <span class="note">Not marked active</span>
+      <span class="value">{{ n(report.inactive_count) }}</span>
+    </div>
+    <div class="status-tile tone-info">
+      <span class="label">Total balance (LCY)</span>
+      <span class="note">Sum of available book balances</span>
+      <span class="value">{{ report.total_balance_text }}</span>
+    </div>
+  </div>
+  <div class="status-grid mt">
+    <div class="status-tile tone-neutral">
+      <span class="label">Money in</span>
+      <span class="note">{{ pv.label if pv else "Last 30 days" }}</span>
+      <span class="value placeholder-value">{{ pv.money_in_text if pv else "0" }}</span>
+    </div>
+    <div class="status-tile tone-neutral">
+      <span class="label">Money out</span>
+      <span class="note">{{ pv.label if pv else "Last 30 days" }}</span>
+      <span class="value placeholder-value">{{ pv.money_out_text if pv else "0" }}</span>
+    </div>
+    <div class="status-tile tone-neutral">
+      <span class="label">Transactions</span>
+      <span class="note">{{ pv.money_note if pv else "Bank activity feeds" }}</span>
+      <span class="value placeholder-value">{{ n(pv.tx_count if pv else 0) }}</span>
+    </div>
+  </div>
+</section>
+
+<section class="panel-white" aria-label="All banks">
+  <div class="panel-head">
+    <div>
+      <h2>All banks</h2>
+      <p class="meta">Select a bank to open its relationship page.</p>
+    </div>
+    <label class="search-field">Search
+      <input type="search" id="bank-rel-search" placeholder="Bank name" autocomplete="off">
+    </label>
+  </div>
+  {% if report.banks %}
+  <div class="table-wrap tall">
+    <table class="data" id="bank-rel-table">
+      <thead>
+        <tr>
+          <th>Bank</th>
+          <th class="num">Subsidiaries</th>
+          <th class="num">Accounts</th>
+          <th class="num">Total balance (LCY)</th>
+          <th>Share of balance</th>
+          <th class="num">Money in</th>
+          <th class="num">Money out</th>
+          <th>Account status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in report.banks %}
+        <tr data-search="{{ row.name|lower }}">
+          <td><a class="table-link" href="/bank-relationships/{{ row.slug }}?as_at={{ pv.key if pv else 'last_30' }}" data-prefetch>{{ row.name }}</a></td>
+          <td class="num">{{ n(row.subsidiaries) }}</td>
+          <td class="num">{{ n(row.accounts) }}</td>
+          <td class="num tabular">{{ row.balance_text }}</td>
+          <td>
+            <div class="share-bar">
+              <span class="track"><span class="fill" data-share="{{ row.share }}"></span></span>
+              <span>{{ row.share_text }}</span>
+            </div>
+          </td>
+          <td class="num placeholder-value">0</td>
+          <td class="num placeholder-value">0</td>
+          <td>
+            <span class="status-inline"><span class="dot dot-ok" aria-hidden="true"></span>{{ n(row.active) }} active</span>
+            <span class="status-inline"><span class="dot dot-warn" aria-hidden="true"></span>{{ n(row.inactive) }} inactive</span>
+            <span class="status-inline"><span class="dot dot-err" aria-hidden="true"></span>{{ n(row.dormant) }} dormant</span>
+            <span class="status-inline"><span class="dot dot-orange" aria-hidden="true"></span>{{ n(row.closed) }} closed</span>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td>Total</td>
+          <td class="num">{{ n(report.banks|sum(attribute='subsidiaries')) }}</td>
+          <td class="num">{{ n(report.account_count) }}</td>
+          <td class="num tabular">{{ report.total_balance_text }}</td>
+          <td></td>
+          <td class="num placeholder-value">0</td>
+          <td class="num placeholder-value">0</td>
+          <td>{{ n(report.active_count) }} active · {{ n(report.inactive_count) }} inactive</td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+  <p class="table-note">Money in / money out stay at 0 until bank activity feeds are live. Changing period updates the as-at label for when feeds arrive.</p>
+  {% else %}
+  <div class="empty">{{ icon('inbox') }}<p>No banks match these filters. Clear a filter to see more.</p></div>
+  {% endif %}
+</section>
+{% endblock %}

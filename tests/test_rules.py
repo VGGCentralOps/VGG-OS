@@ -10,7 +10,12 @@ from app.feeds import FeedClosed, MonoClient, StatementFileDrop
 from app.masking import mask_account_number
 from app.mismatch import FeedRef, RegisterAccount, classify_mismatches
 from app.money import PrecisionError, fit_money, money_text, parse_json_exact
-from app.queries import REGISTER_SQL
+from app.queries import (
+    REGISTER_SQL,
+    _normalize_account_type,
+    exception_counts,
+    filter_register_rows,
+)
 from app.redact import redact
 from app.sync_service import month_slices
 from app.trial_balance import merge_trial_balance
@@ -34,8 +39,8 @@ def test_missing_money_is_not_zero():
     assert money_text(Decimal("0")) == "0.00"
 
 
-def test_mask_keeps_only_the_last_four():
-    assert mask_account_number("0123456789") == "••••••6789"
+def test_mask_keeps_first_and_last_two():
+    assert mask_account_number("0123456789") == "01••••••89"
     assert mask_account_number("123") == "•••"
     assert mask_account_number("  ") is None
     assert mask_account_number(None) is None
@@ -149,10 +154,65 @@ def test_feeds_do_not_return_balances():
         StatementFileDrop().accept("statement.csv", b"amount,0")
 
 
-def test_register_query_does_not_read_secrets():
+def test_register_query_joins_secret_for_sec03_masking_only():
+    # SEC-03 needs the secret to remask first+last two; unmask is applied in Python, not in SQL.
     folded = REGISTER_SQL.lower()
-    for banned in ("bank_account_secret", "bank_account_number", "iban", "payload", "raw_record"):
-        assert banned not in folded
+    assert "bank_account_secret" in folded
+    assert "full_account_number" in folded
+    assert "iban" not in folded
+    assert "raw_record" not in folded
+
+
+def test_account_type_normalisation():
+    assert _normalize_account_type("Current Account") == "Current"
+    assert _normalize_account_type("savings") == "Savings"
+    assert _normalize_account_type("USD domiciliary") == "Domiciliary"
+    assert _normalize_account_type("Fixed Deposit") == "Fixed deposit"
+    assert _normalize_account_type("") == "Other"
+
+
+def test_register_filters_and_exception_buckets():
+    rows = [
+        {
+            "bank_institution": "GTBank",
+            "account_type": "Current",
+            "lifecycle_status": "Open",
+            "accountable_owner": None,
+            "currency_code": "NGN",
+            "route_status": "Awaiting route",
+            "sync_status": "Partial",
+            "governance_status": "Ungoverned",
+            "exception_bucket": "ungoverned",
+            "bank_name": "Ops",
+            "account_display": "01••••••89",
+            "account_number_masked": "01••••••89",
+            "entity_name": "Advancly",
+            "bc_account_id": "B1",
+        },
+        {
+            "bank_institution": "Access Bank",
+            "account_type": "Savings",
+            "lifecycle_status": "Open",
+            "accountable_owner": "Ada",
+            "currency_code": "USD",
+            "route_status": "Linked",
+            "sync_status": "Synced",
+            "governance_status": "Governed",
+            "exception_bucket": None,
+            "bank_name": "USD Receipts",
+            "account_display": "30••••••72",
+            "account_number_masked": "30••••••72",
+            "entity_name": "Advancly",
+            "bc_account_id": "B2",
+        },
+    ]
+    assert len(filter_register_rows(rows, owner="(ungoverned)")) == 1
+    assert len(filter_register_rows(rows, bank="Access Bank")) == 1
+    assert len(filter_register_rows(rows, q="30••")) == 1
+    counts = exception_counts(rows, [{"mismatch_code": "FEED_WITHOUT_BC"}])
+    assert counts["ungoverned"] == 1
+    assert counts["unknown"] == 1
+    assert counts["unlinked"] == 1
 
 
 def test_redact_and_health_do_not_carry_a_secret():

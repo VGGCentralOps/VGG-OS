@@ -3,29 +3,29 @@
 {% block title %}Repositories · VGG OS{% endblock %}
 {% block body %}
 <div class="library">
-  <header class="library-head">
-    <div class="library-title">
-      <p class="eyebrow">Library</p>
+  <header class="page-head">
+    <div class="page-head-copy">
       <h1>Repositories</h1>
       <nav class="crumbs" aria-label="Folder">
         {% if folder %}
         <a href="/repositories" data-prefetch>Repositories</a>
         {% else %}
-        <span class="here">Repositories</span>
+        <span>Repositories</span>
         {% endif %}
         {% for crumb in crumbs %}
           {% if loop.last %}
-          <span class="sep" aria-hidden="true">/</span> <span class="here">{{ crumb.name }}</span>
+          <span aria-hidden="true">/</span> <span>{{ crumb.name }}</span>
           {% else %}
-          <span class="sep" aria-hidden="true">/</span> <a href="/repositories/{{ crumb.id }}" data-prefetch>{{ crumb.name }}</a>
+          <span aria-hidden="true">/</span> <a href="/repositories/{{ crumb.id }}" data-prefetch>{{ crumb.name }}</a>
           {% endif %}
         {% endfor %}
       </nav>
+      <p class="lead">Shared files and folders for Central Ops.</p>
     </div>
   </header>
 
   {% if notice %}
-  <section class="callout callout-warn"><p>{{ notice }}</p></section>
+  <section class="info-banner tone-warn"><p>{{ notice }}</p></section>
   {% endif %}
 
   {% if can_write %}
@@ -45,7 +45,7 @@
           <span class="sr-only">Choose file</span>
           <input type="file" name="upload" required>
         </label>
-        <button type="submit" class="btn btn-primary btn-small">Upload</button>
+        <button type="submit" class="btn btn-primary">Upload</button>
       </div>
     </form>
 
@@ -62,17 +62,20 @@
       <div class="compose-row">
         <label class="sr-only" for="folder-name">Folder name</label>
         <input id="folder-name" type="text" name="name" maxlength="240" placeholder="Folder name" required>
-        <button type="submit" class="btn btn-secondary btn-small">Create</button>
+        <button type="submit" class="btn btn-secondary">Create</button>
       </div>
     </form>
   </section>
   {% else %}
-  <p class="callout">Your account can browse files but cannot upload, create folders, or delete.</p>
+  <p class="info-banner">Your account can browse files but cannot upload, create folders, or delete.</p>
   {% endif %}
 
-  <section class="card library-list">
-    <div class="card-head">
-      <div class="card-title">{{ icon('folder') }}<div><h2>{% if folder %}{{ folder.name }}{% else %}All folders{% endif %}</h2><p class="meta">{{ nodes|length }} item{% if nodes|length != 1 %}s{% endif %}</p></div></div>
+  <section class="panel-white library-list">
+    <div class="panel-head">
+      <div>
+        <h2>{% if folder %}{{ folder.name }}{% else %}All folders{% endif %}</h2>
+        <p class="meta">{{ nodes|length }} item{% if nodes|length != 1 %}s{% endif %}</p>
+      </div>
     </div>
     {% if nodes %}
     <div class="table-wrap mid">
