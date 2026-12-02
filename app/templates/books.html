@@ -10,7 +10,7 @@
 {% set gl_entries = gl_entries or [] %}
 {% set bank_ledger = bank_ledger or [] %}
 {% set runs = runs or [] %}
-{% set blockers = blockers or [] %}
+{% set pull_unavailable = pull_unavailable or none %}
 {% set sync_running = sync_running or false %}
 {% set dataset_labels = {
   "generalLedgerSetups": "G/L setups",
@@ -44,16 +44,13 @@
 
 <section class="panel-white" aria-labelledby="pull-h">
   <div class="panel-head">
-    <h2 id="pull-h">Run a pull</h2>
-    <p class="meta">Posting-date range and reconciliation month. GET only; checkpoint moves after commit.</p>
+    <h2 id="pull-h">Sync status</h2>
+    <p class="meta">Recent Business Central loads for the companies in scope.</p>
   </div>
   {% if not can_sync %}
-  <p class="info-banner tone-warn">Your account can view runs but cannot start a pull.</p>
-  {% elif blockers %}
-  <div class="info-banner tone-warn">
-    <strong>Business Central is not called from this server yet.</strong>
-    <ul>{% for blocker in blockers %}<li>{{ blocker }}</li>{% endfor %}</ul>
-  </div>
+  <p class="info-banner">You can review runs here. Starting a new pull needs a books operator role.</p>
+  {% elif pull_unavailable %}
+  <p class="info-banner">{{ pull_unavailable }}</p>
   {% else %}
   <form method="post" action="/sync" class="register-filters">
     <input type="hidden" name="csrf_token" value="{{ csrf }}">

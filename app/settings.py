@@ -79,36 +79,69 @@ class Settings:
         return "configured"
 
     def connection_blockers(self) -> list[str]:
+        """Internal checklist for require_bc(). Do not render these strings in the UI."""
         blockers = []
         if not self.bc_base_url:
-            blockers.append("Business Central base URL (VGGOS_BC_BASE_URL) in the server secrets file.")
+            blockers.append("missing_base_url")
             try:
                 normalise_api_route(self.bc_api_route)
-            except ConfigError as exc:
-                blockers.append(str(exc))
+            except ConfigError:
+                blockers.append("invalid_api_route")
         else:
             try:
                 resolve_api_root(self.bc_base_url, self.bc_api_route, self.bc_allow_private_http)
-            except ConfigError as exc:
-                blockers.append(str(exc))
+            except ConfigError:
+                blockers.append("unreachable_or_invalid_base_url")
         if not self.bc_auth_method:
-            blockers.append("Authentication method. The two Business Central instances do not authenticate the same way.")
+            blockers.append("missing_auth_method")
         elif self.bc_auth_method.lower() in {"negotiate", "kerberos", "windows"}:
-            blockers.append("This host cannot send Windows/Kerberos. Ask Elijah before any call is made.")
+            blockers.append("windows_auth_unsupported_here")
         elif self.bc_auth_method.lower() not in {"basic", "basic_access_key"}:
-            blockers.append("Authentication method is not basic access-key. Confirm it with Elijah.")
+            blockers.append("unsupported_auth_method")
         if not self.bc_username:
-            blockers.append("Business Central user name, in the server secret file.")
+            blockers.append("missing_username")
         if not self.bc_access_key:
-            blockers.append("Web service access key, in the server secret file. It is not entered in the browser.")
+            blockers.append("missing_access_key")
         if self.bc_access_key and self.bc_access_key in (self.bc_base_url or ""):
-            blockers.append("The base URL contains the access key. Remove it from the URL.")
+            blockers.append("access_key_in_url")
         return blockers
+
+    def pull_unavailable_message(self) -> str | None:
+        """Short operator-facing reason when this host cannot start a BC pull."""
+        blockers = self.connection_blockers()
+        if not blockers:
+            return None
+        if "windows_auth_unsupported_here" in blockers:
+            return (
+                "This host cannot authenticate to Business Central with the configured method. "
+                "Runs continue from the secured operator path."
+            )
+        if any(
+            code in blockers
+            for code in (
+                "missing_base_url",
+                "missing_auth_method",
+                "missing_username",
+                "missing_access_key",
+                "unsupported_auth_method",
+            )
+        ):
+            return (
+                "Live Business Central pulls are not enabled on this server. "
+                "Books already loaded stay available to browse; new pulls run from the secured operator workstation."
+            )
+        return (
+            "Live Business Central pulls are unavailable on this server right now. "
+            "Loaded books remain available to browse."
+        )
 
     def require_bc(self) -> str:
         blockers = self.connection_blockers()
         if blockers:
-            raise ConfigError("Business Central is not being called. " + " ".join(blockers))
+            raise ConfigError(
+                "Business Central is not configured for outbound pulls on this host "
+                f"({', '.join(blockers)})."
+            )
         return resolve_api_root(self.bc_base_url, self.bc_api_route, self.bc_allow_private_http)
 
 

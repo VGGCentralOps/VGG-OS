@@ -406,7 +406,7 @@ def create_app(settings: Settings | None = None, appraisal=None, jwks=None, limi
                 "dimensions": ADVANCLY_DIMENSION_CODES,
                 "runs": runs,
                 "sync_running": _SYNC["running"],
-                "blockers": current.connection_blockers(),
+                "pull_unavailable": current.pull_unavailable_message(),
                 **inventory,
             }
         return page(request, session, "books.html", **payload)
