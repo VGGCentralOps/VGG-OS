@@ -7,19 +7,20 @@
 {%- set entities = shell_entities or [] -%}
 {%- set active = active_entity -%}
 {%- set period_pair = shell_period -%}
-{%- set banks_governance = can_bank and (path == "/" or path.startswith("/bank-")) -%}
+{%- set movements_active = path.startswith("/bank-movements") -%}
+{%- set banks_governance = can_bank and path.startswith("/bank-") and not movements_active -%}
+{%- set bank_module_active = banks_governance -%}
 {%- set banks_section = path.startswith("/bank-") -%}
-{%- set finance_section = (path == "/" and not can_bank) or path.startswith("/reports") or path.startswith("/books") or path.startswith("/trial-balance") -%}
+{%- set finance_section = path == "/" or path.startswith("/reports") or path.startswith("/books") or path.startswith("/trial-balance") -%}
 {%- set library_section = path.startswith("/repositories") -%}
-{%- set summary_active = path == "/" -%}
-{%- set register_active = path.startswith("/bank-accounts") -%}
+{%- set summary_active = path == "/bank-accounts" -%}
+{%- set register_active = path == "/bank-accounts/register" or (path.startswith("/bank-accounts/") and path != "/bank-accounts/register") -%}
 {%- set relationships_active = path.startswith("/bank-relationships") -%}
 {%- set coverage_active = path.startswith("/bank-coverage") -%}
 {%- set recon_active = path.startswith("/bank-reconciliation") -%}
 {%- set statements_active = path.startswith("/bank-statements") -%}
 {%- set tasks_active = path.startswith("/bank-tasks") -%}
 {%- set dormancy_active = path.startswith("/bank-dormancy") -%}
-{%- set movements_active = path.startswith("/bank-movements") -%}
 {%- macro navlink(href, label, name, active_flag, cls="") -%}
 <a href="{{ href }}" class="{{ cls }}{% if active_flag %} is-active{% endif %}" data-prefetch{% if active_flag %} aria-current="page"{% endif %} title="{{ label }}">{{ icon(name) }}<span class="nav-text">{{ label }}</span></a>
 {%- endmacro -%}
@@ -37,8 +38,8 @@
   <link rel="icon" href="/static/favicon.png">
   {% if csrf is defined %}<meta name="csrf-token" content="{{ csrf }}">{% endif %}
   <script src="/static/theme.js?v=17"></script>
-  <link rel="stylesheet" href="/static/app.css?v=38">
-  <script src="/static/nav.js?v=38" defer></script>
+  <link rel="stylesheet" href="/static/app.css?v=40">
+  <script src="/static/nav.js?v=40" defer></script>
 </head>
 <body class="app">
 <div class="progress" id="progress" aria-hidden="true"></div>
@@ -69,9 +70,8 @@
       {% if can_bank %}
       <div class="nav-group tone-banks">
         <span class="nav-label">Banks</span>
-        {{ navlink("/bank-accounts", "Bank accounts", "bank", path.startswith("/bank-accounts")) }}
-        {{ navlink("/bank-relationships", "Relationships", "bank", path.startswith("/bank-relationships") or path.startswith("/bank-relationship")) }}
-        {{ navlink("/bank-movements", "Movements", "movements", path.startswith("/bank-movements")) }}
+        {{ navlink("/bank-accounts", "Bank accounts", "bank", bank_module_active) }}
+        {{ navlink("/bank-movements", "Movements", "movements", movements_active) }}
       </div>
       {% endif %}
       {% if can_books %}
@@ -113,40 +113,51 @@
         <span class="sectionbar-sub">Bank account governance</span>
       </div>
       <div class="sectionbar-tabs">
-        <a class="sectionbar-tab{% if summary_active %} is-active{% endif %}" href="/{% if period_view and period_view.key %}?as_at={{ period_view.key }}{% endif %}" data-prefetch{% if summary_active %} aria-current="page"{% endif %}>Group summary</a>
-        <a class="sectionbar-tab{% if register_active %} is-active{% endif %}" href="/bank-accounts{% if period_view and period_view.key %}?as_at={{ period_view.key }}{% endif %}" data-prefetch{% if register_active %} aria-current="page"{% endif %}>Accounts register</a>
+        <a class="sectionbar-tab{% if summary_active %} is-active{% endif %}" href="/bank-accounts{% if period_view and period_view.key %}?as_at={{ period_view.key }}{% endif %}" data-prefetch{% if summary_active %} aria-current="page"{% endif %}>Group summary</a>
+        <a class="sectionbar-tab{% if register_active %} is-active{% endif %}" href="/bank-accounts/register{% if period_view and period_view.key %}?as_at={{ period_view.key }}{% endif %}" data-prefetch{% if register_active %} aria-current="page"{% endif %}>Accounts register</a>
         <a class="sectionbar-tab{% if relationships_active %} is-active{% endif %}" href="/bank-relationships{% if period_view and period_view.key %}?as_at={{ period_view.key }}{% endif %}" data-prefetch{% if relationships_active %} aria-current="page"{% endif %}>Bank relationships</a>
         <a class="sectionbar-tab{% if coverage_active %} is-active{% endif %}" href="/bank-coverage{% if period_view and period_view.key %}?as_at={{ period_view.key }}{% endif %}" data-prefetch{% if coverage_active %} aria-current="page"{% endif %}>Governance coverage</a>
         <div class="sectionbar-more" data-section-more>
-          <button type="button" class="sectionbar-tab sectionbar-more-btn{% if recon_active or statements_active or tasks_active or dormancy_active or movements_active %} is-active{% endif %}" aria-haspopup="menu" aria-expanded="false" data-section-more-btn>More{{ icon('more') }}</button>
+          <button type="button" class="sectionbar-tab sectionbar-more-btn{% if recon_active or statements_active or tasks_active or dormancy_active %} is-active{% endif %}" aria-haspopup="menu" aria-expanded="false" data-section-more-btn>More{{ icon('more') }}</button>
           {% set as_q = ('?as_at=' ~ period_view.key) if period_view and period_view.key else '' %}
           <div class="sectionbar-more-menu" role="menu" hidden>
+            <a class="sectionbar-more-item{% if summary_active %} is-current{% endif %}" role="menuitem" href="/bank-accounts{{ as_q }}" data-prefetch>
+              <span class="more-item-label">Group summary</span>
+              <span class="more-item-dot{% if summary_active %} is-on{% endif %}" aria-hidden="true"></span>
+            </a>
+            <a class="sectionbar-more-item{% if register_active %} is-current{% endif %}" role="menuitem" href="/bank-accounts/register{{ as_q }}" data-prefetch>
+              <span class="more-item-label">Accounts register</span>
+              <span class="more-item-dot{% if register_active %} is-on{% endif %}" aria-hidden="true"></span>
+            </a>
+            <a class="sectionbar-more-item{% if relationships_active %} is-current{% endif %}" role="menuitem" href="/bank-relationships{{ as_q }}" data-prefetch>
+              <span class="more-item-label">Bank relationships</span>
+              <span class="more-item-dot{% if relationships_active %} is-on{% endif %}" aria-hidden="true"></span>
+            </a>
+            <a class="sectionbar-more-item{% if coverage_active %} is-current{% endif %}" role="menuitem" href="/bank-coverage{{ as_q }}" data-prefetch>
+              <span class="more-item-label">Governance coverage</span>
+              <span class="more-item-dot{% if coverage_active %} is-on{% endif %}" aria-hidden="true"></span>
+            </a>
             <a class="sectionbar-more-item{% if recon_active %} is-current{% endif %}" role="menuitem" href="/bank-reconciliation{{ as_q }}" data-prefetch>
               <span class="more-item-label">Reconciliation</span>
-              <span class="more-item-hint">Book vs bank</span>
+              <span class="more-item-dot{% if recon_active %} is-on{% endif %}" aria-hidden="true"></span>
             </a>
             <a class="sectionbar-more-item{% if statements_active %} is-current{% endif %}" role="menuitem" href="/bank-statements{{ as_q }}" data-prefetch>
               <span class="more-item-label">Statements</span>
-              <span class="more-item-hint">File routes</span>
+              <span class="more-item-dot{% if statements_active %} is-on{% endif %}" aria-hidden="true"></span>
             </a>
             <a class="sectionbar-more-item{% if tasks_active %} is-current{% endif %}" role="menuitem" href="/bank-tasks{{ as_q }}" data-prefetch>
               <span class="more-item-label">Tasks and escalations</span>
-              <span class="more-item-hint">Open queue</span>
+              <span class="more-item-dot{% if tasks_active %} is-on{% endif %}" aria-hidden="true"></span>
             </a>
             <a class="sectionbar-more-item{% if dormancy_active %} is-current{% endif %}" role="menuitem" href="/bank-dormancy-rules{{ as_q }}" data-prefetch>
               <span class="more-item-label">Dormancy rules</span>
-              <span class="more-item-hint">Bank-provided</span>
-            </a>
-            <div class="sectionbar-more-sep" role="separator"></div>
-            <a class="sectionbar-more-item{% if movements_active %} is-current{% endif %}" role="menuitem" href="/bank-movements" data-prefetch>
-              <span class="more-item-label">Movements</span>
-              <span class="more-item-hint">BC ledger</span>
+              <span class="more-item-dot{% if dormancy_active %} is-on{% endif %}" aria-hidden="true"></span>
             </a>
           </div>
         </div>
       </div>
       <div class="sectionbar-meta">
-        <span class="scope-pill"><span class="dot" aria-hidden="true"></span>{% if active %}{{ active.name }}{% else %}Group{% endif %}</span>
+        <span class="scope-pill"><span class="dot" aria-hidden="true"></span>{% if summary_active or not active %}All companies{% elif active %}{{ active.name }}{% else %}Group{% endif %}</span>
         {% if principal_name %}<span class="avatar" role="img" aria-label="{{ principal_name }}">{{ initials or "?" }}</span>{% endif %}
       </div>
     </nav>
@@ -183,7 +194,7 @@
     </nav>
     {% endif %}
 
-    {% if entities or period_pair %}
+    {% if (entities or period_pair) and not summary_active %}
     <div class="contextbar" id="contextbar" aria-label="Reporting context">
       <div class="context-item context-entity">
         <span class="context-label">Company</span>
@@ -233,7 +244,7 @@
   {{ navlink("/books", "Books", "books", path.startswith("/books")) }}
   {% endif %}
   {% if can_bank %}
-  {{ navlink("/bank-accounts", "Banks", "bank", path.startswith("/bank-accounts") or path.startswith("/bank-relationships")) }}
+  {{ navlink("/bank-accounts", "Banks", "bank", bank_module_active) }}
   {% endif %}
   <details class="more">
     <summary>{{ icon('more') }}<span>More</span></summary>
@@ -249,8 +260,7 @@
       {{ navlink("/repositories", "Repositories", "folder", path.startswith("/repositories")) }}
       {% endif %}
       {% if can_bank %}
-      {{ navlink("/bank-relationships", "Bank relationships", "bank", path.startswith("/bank-relationships")) }}
-      {{ navlink("/bank-movements", "Bank movements", "movements", path.startswith("/bank-movements")) }}
+      {{ navlink("/bank-movements", "Bank movements", "movements", movements_active) }}
       {% endif %}
       {{ navlink("/settings", "Settings", "settings", path.startswith("/settings")) }}
       <form method="post" action="/logout">

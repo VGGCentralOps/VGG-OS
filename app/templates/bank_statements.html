@@ -5,13 +5,15 @@
 {% block title %}Statements · VGG OS{% endblock %}
 {% block body %}
 {% set pv = period_view %}
+{% set statement_accounts = statement_accounts or [] %}
+{% set awaiting_route = awaiting_route_count or 0 %}
 <header class="page-head">
   <div class="page-head-copy">
     <h1>Statements</h1>
-    <p class="lead">SharePoint / statement-file routes for accounts that are not on Mono{% if active_entity %} for {{ active_entity.name }}{% endif %}. Period: {{ pv.label if pv else "Today" }}.</p>
+    <p class="lead">SharePoint / statement-file routes for accounts that are not on Mono. Period: {{ pv.label if pv else "Today" }}.</p>
   </div>
   <div class="page-actions">
-    {{ asof_group(pv, "/bank-statements", {"entity": entity_code}) }}
+    {{ asof_group(pv, "/bank-statements") }}
     <button type="button" class="btn btn-secondary" disabled>{{ icon('upload') }}Upload statement</button>
   </div>
 </header>
@@ -22,36 +24,75 @@
     <div class="status-tile tone-neutral">
       <span class="label">Statement routes</span>
       <span class="note">Accounts on STATEMENT_FILE</span>
-      <span class="value placeholder-value">0</span>
+      <span class="value">{{ n(statement_accounts|length) }}</span>
     </div>
     <div class="status-tile tone-ok">
       <span class="label">Files received</span>
       <span class="note">{{ pv.label if pv else "This period" }}</span>
-      <span class="value placeholder-value">0</span>
+      <span class="value">0</span>
     </div>
     <div class="status-tile tone-warn">
       <span class="label">Missing files</span>
       <span class="note">Expected but not received</span>
-      <span class="value placeholder-value">0</span>
+      <span class="value">0</span>
     </div>
     <div class="status-tile tone-info">
-      <span class="label">Parse errors</span>
-      <span class="note">Rejected drops</span>
-      <span class="value placeholder-value">0</span>
+      <span class="label">Awaiting route</span>
+      <span class="note">In BC, no Mono or statement route yet</span>
+      <span class="value">{{ n(awaiting_route) }}</span>
     </div>
   </div>
 </section>
 
 <section class="panel-white">
   <div class="panel-head">
-    <h2>Statement inbox</h2>
-    <span class="meta">Statement file drop is closed in this build. As-at is wired for when files land.</span>
+    <h2>Accounts on statement route</h2>
+    <span class="meta">Assigned in the register · files land when the drop is opened</span>
   </div>
+  {% if statement_accounts %}
+  <div class="table-wrap mid">
+    <table class="data">
+      <thead>
+        <tr>
+          <th>Account</th>
+          <th>Company</th>
+          <th>Bank</th>
+          <th>Route</th>
+          <th>Last file</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in statement_accounts %}
+        <tr>
+          <td><a class="table-link" href="/bank-accounts/{{ row.bank_account_id }}" data-prefetch>{{ row.bank_name }}</a></td>
+          <td>{{ row.entity_name }}</td>
+          <td>{{ row.bank_institution }}</td>
+          <td>{{ row.route_status }}</td>
+          <td class="placeholder-value">None</td>
+          <td>
+            <span class="status-inline"><span class="dot dot-warn" aria-hidden="true"></span>Waiting for file</span>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
   <div class="coming-panel">
-    <strong>No statements on file</strong>
-    <p>When the statement route opens, files will land here with company, bank, period, received time and parse status for {{ pv.label if pv else "Today" }}. Counts above stay at 0 until then.</p>
+    <strong>No statement routes assigned</strong>
+    <p>{{ n(awaiting_route) }} account{% if awaiting_route != 1 %}s{% endif %} still await a data route. When STATEMENT_FILE is assigned, those accounts list here and file drops appear in the inbox for {{ pv.label if pv else "Today" }}.</p>
+    <a class="btn btn-secondary" href="/bank-accounts/register?route=Awaiting+route" data-prefetch>View awaiting accounts</a>
   </div>
-  <div class="table-wrap mid mt">
+  {% endif %}
+</section>
+
+<section class="panel-white">
+  <div class="panel-head">
+    <h2>Statement inbox</h2>
+    <span class="meta">0 files · as at {{ pv.label if pv else "Today" }}</span>
+  </div>
+  <div class="table-wrap mid">
     <table class="data">
       <thead>
         <tr>
@@ -65,7 +106,7 @@
       </thead>
       <tbody>
         <tr>
-          <td colspan="6" class="muted" style="text-align:center;padding:1.5rem">0 statement files · as at {{ pv.label if pv else "Today" }}.</td>
+          <td colspan="6" class="muted empty-cell">0 statement files on file. Upload stays closed until the statement drop is enabled.</td>
         </tr>
       </tbody>
     </table>

@@ -1,0 +1,243 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_fmt.html" import n %}
+{% from "_asof.html" import asof_group %}
+{% block title %}Group summary · VGG OS{% endblock %}
+{% block body %}
+{% set br = bank_report %}
+{% set ex = exceptions or (br.exceptions if br else {}) or {} %}
+{% set pv = period_view %}
+{% set total = br.account_count if br else 0 %}
+{% set synced = br.synced_count if br else 0 %}
+{% set awaiting = br.awaiting_route_count if br else 0 %}
+{% set failed = br.failed_sync_count if br else 0 %}
+{% set synced_pct = ((synced / total * 100) if total else 0)|round(1) %}
+{% set health_note = (
+  ("Below the 95% alert level. " ~ n(awaiting) ~ " awaiting data route, " ~ n(failed) ~ " failed.")
+  if total and synced_pct < 95 else
+  (n(awaiting) ~ " awaiting data route, " ~ n(failed) ~ " failed.")
+) %}
+
+<div class="bag-summary">
+  <header class="bag-head">
+    <div class="bag-head-copy">
+      <h1>Group summary</h1>
+      <p class="bag-lead">
+        {{ n(company_count) }} compan{{ 'y' if company_count == 1 else 'ies' }} in scope.
+        Balances as at {{ pv.label if pv else "Today" }}{% if last_daily_run %}, last daily run {{ last_daily_run }}{% endif %}.
+      </p>
+    </div>
+    <div class="bag-head-actions">
+      {{ asof_group(pv, "/bank-accounts") }}
+      <span class="bag-chip">As at {{ pv.label if pv else "Today" }}</span>
+      <span class="bag-chip">NGN{% if show_usd %} and USD{% endif %}</span>
+      {% if can_export %}
+      <a class="btn btn-primary" href="/bank-accounts.csv">Export</a>
+      {% endif %}
+    </div>
+  </header>
+
+  {% if br %}
+  <section class="bag-panel" aria-label="Cash position">
+    <div class="bag-metric-grid bag-metric-grid-3">
+      <article class="bag-metric">
+        <span class="bag-metric-label">Total balance</span>
+        <span class="bag-metric-value">{{ br.total_balance_text }}</span>
+        <span class="bag-metric-note">{% if br.usd_equivalent_text %}{{ br.usd_equivalent_text }}{% else %}USD equivalent: Not available{% endif %}</span>
+      </article>
+      <article class="bag-metric">
+        <span class="bag-metric-label">Money in, last 30 days</span>
+        <span class="bag-metric-value placeholder-value">{{ pv.money_in_text if pv and pv.money_in_text else "Not available" }}</span>
+        <span class="bag-metric-note">{% if pv and pv.tx_count %}{{ n(pv.tx_count) }} transactions{% else %}Not available until bank feeds are live{% endif %}</span>
+      </article>
+      <article class="bag-metric">
+        <span class="bag-metric-label">Money out, last 30 days</span>
+        <span class="bag-metric-value placeholder-value">{{ pv.money_out_text if pv and pv.money_out_text else "Not available" }}</span>
+        <span class="bag-metric-note">{% if pv and pv.tx_count %}{{ n(pv.tx_count) }} transactions{% else %}Not available until bank feeds are live{% endif %}</span>
+      </article>
+    </div>
+  </section>
+
+  <section class="bag-panel" aria-label="Coverage">
+    <div class="bag-metric-grid bag-metric-grid-4">
+      <article class="bag-metric bag-metric-stack">
+        <div>
+          <span class="bag-metric-label">Total accounts</span>
+          <span class="bag-metric-note">Monitored in the register</span>
+        </div>
+        <div>
+          <span class="bag-metric-value">{{ n(total) }}</span>
+          <span class="bag-metric-note">Accounts</span>
+        </div>
+      </article>
+      <article class="bag-metric bag-metric-stack">
+        <div>
+          <span class="bag-metric-label">Subsidiaries</span>
+          <span class="bag-metric-note">Companies holding accounts</span>
+        </div>
+        <div>
+          <span class="bag-metric-value">{{ n(company_count) }}</span>
+          <span class="bag-metric-note">Companies</span>
+        </div>
+      </article>
+      <article class="bag-metric bag-metric-stack">
+        <div>
+          <span class="bag-metric-label">Banks</span>
+          <span class="bag-metric-note">Banking relationships</span>
+        </div>
+        <div>
+          <span class="bag-metric-value">{{ n(br.bank_count) }}</span>
+          <span class="bag-metric-note">Banks</span>
+        </div>
+      </article>
+      <article class="bag-metric">
+        <span class="bag-metric-label">Data health</span>
+        <span class="bag-metric-value">
+          {{ synced_pct }}%
+          <span class="bag-metric-inline">{{ n(synced) }} of {{ n(total) }} synced</span>
+        </span>
+        {% if total %}
+        <div class="health-seg" role="img" aria-label="{{ n(synced) }} synced, {{ n(awaiting) }} awaiting data route, {{ n(failed) }} failed">
+          <span class="seg seg-ok" data-flex="{{ synced or 0 }}"></span>
+          <span class="seg seg-info" data-flex="{{ awaiting or 0 }}"></span>
+          <span class="seg seg-err" data-flex="{{ failed or 0 }}"></span>
+        </div>
+        {% endif %}
+        <span class="bag-metric-note">{{ health_note }}</span>
+      </article>
+    </div>
+  </section>
+
+  <section class="bag-panel" aria-labelledby="ex-h">
+    <h2 id="ex-h" class="bag-section-title">Exceptions needing action</h2>
+    <div class="bag-exception-grid">
+      <div class="bag-exception tone-dormant">
+        <span class="bag-exception-copy">
+          <span class="bag-exception-name"><span class="dot" aria-hidden="true"></span>Dormant</span>
+          <span class="bag-exception-note">No customer activity for 12 months</span>
+        </span>
+        <span class="bag-exception-value">{{ n(ex.dormant or 0) }}</span>
+      </div>
+      <a class="bag-exception tone-inactive" href="/bank-accounts/register?status=Closed" data-prefetch>
+        <span class="bag-exception-copy">
+          <span class="bag-exception-name"><span class="dot" aria-hidden="true"></span>Inactive</span>
+          <span class="bag-exception-note">No customer activity for 6 months</span>
+        </span>
+        <span class="bag-exception-value">{{ n(br.inactive_count or 0) }}</span>
+      </a>
+      <a class="bag-exception tone-unlinked" href="/bank-accounts/register?route=Awaiting+route" data-prefetch>
+        <span class="bag-exception-copy">
+          <span class="bag-exception-name"><span class="dot" aria-hidden="true"></span>Unlinked</span>
+          <span class="bag-exception-note">In the ERP, no working data route</span>
+        </span>
+        <span class="bag-exception-value">{{ n(ex.unlinked or 0) }}</span>
+      </a>
+      <a class="bag-exception tone-unknown" href="/bank-tasks" data-prefetch>
+        <span class="bag-exception-copy">
+          <span class="bag-exception-name"><span class="dot" aria-hidden="true"></span>Unknown</span>
+          <span class="bag-exception-note">Bank data, no ERP record</span>
+        </span>
+        <span class="bag-exception-value">{{ n(ex.unknown or 0) }}</span>
+      </a>
+      <a class="bag-exception tone-stale" href="/bank-accounts/register?sync=Failed" data-prefetch>
+        <span class="bag-exception-copy">
+          <span class="bag-exception-name"><span class="dot" aria-hidden="true"></span>Stale</span>
+          <span class="bag-exception-note">No new data for over 48 hours</span>
+        </span>
+        <span class="bag-exception-value">{{ n(ex.stale or 0) }}</span>
+      </a>
+      <a class="bag-exception tone-ungoverned" href="/bank-accounts/register?owner=(ungoverned)" data-prefetch>
+        <span class="bag-exception-copy">
+          <span class="bag-exception-name"><span class="dot" aria-hidden="true"></span>Ungoverned</span>
+          <span class="bag-exception-note">No owner or resolution reference</span>
+        </span>
+        <span class="bag-exception-value">{{ n(ex.ungoverned or 0) }}</span>
+      </a>
+    </div>
+  </section>
+
+  <div class="bag-split">
+    <section class="bag-table-panel" aria-labelledby="sub-h">
+      <div class="bag-table-head">
+        <h2 id="sub-h" class="bag-section-title">By subsidiary</h2>
+        <a href="/bank-accounts/register" data-prefetch>See full table</a>
+      </div>
+      {% if companies %}
+      <div class="table-wrap mid">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>Company</th>
+              <th>Accounts</th>
+              <th class="num">Balance (NGN)</th>
+              <th>Data health</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in companies[:7] %}
+            {% set health_n = row.bank_synced if row.bank_synced is defined else none %}
+            <tr>
+              <td>
+                <a class="table-link" href="/bank-accounts/register?company={{ row.entity_name|urlencode }}&amp;as_at={{ pv.key if pv else 'today' }}" data-prefetch>{{ row.entity_name }}</a>
+              </td>
+              <td>{{ n(row.bank_accounts or 0) }}</td>
+              <td class="num tabular">{{ row.balance_lcy_text or "—" }}</td>
+              <td>
+                <span class="status-inline">
+                  <span class="dot {% if (row.bank_accounts or 0) > 0 %}dot-ok{% else %}dot-warn{% endif %}" aria-hidden="true"></span>
+                  {% if row.bank_accounts %}{{ n(row.bank_accounts) }} in register{% else %}Empty{% endif %}
+                </span>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty">{{ icon('inbox') }}<p>No companies are available.</p></div>
+      {% endif %}
+    </section>
+
+    <section class="bag-table-panel" aria-labelledby="bank-h">
+      <div class="bag-table-head">
+        <h2 id="bank-h" class="bag-section-title">By bank</h2>
+        <a href="/bank-relationships" data-prefetch>See full table</a>
+      </div>
+      {% if br.banks %}
+      <div class="table-wrap mid">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>Bank</th>
+              <th>Accounts</th>
+              <th class="num">Balance (NGN)</th>
+              <th style="min-width:160px">Share of group</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in br.banks[:5] %}
+            <tr>
+              <td><a class="table-link" href="/bank-relationships/{{ row.slug }}?as_at={{ pv.key if pv else 'today' }}" data-prefetch>{{ row.name }}</a></td>
+              <td>{{ n(row.accounts) }}</td>
+              <td class="num tabular">{{ row.balance_text }}</td>
+              <td>
+                <div class="share-bar">
+                  <span class="track"><span class="fill" data-share="{{ row.share }}"></span></span>
+                  <span>{{ row.share_text }}</span>
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty">{{ icon('inbox') }}<p>No bank relationships loaded.</p></div>
+      {% endif %}
+    </section>
+  </div>
+  {% else %}
+  <div class="empty">{{ icon('inbox') }}<p>No bank accounts are loaded yet.</p></div>
+  {% endif %}
+</div>
+{% endblock %}

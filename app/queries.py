@@ -9,7 +9,7 @@ from decimal import Decimal
 
 from app.constants import ADVANCLY_ENTITY_CODE, GROUP_ENTITY_CODE
 from app.masking import mask_account_number
-from app.money import money_text
+from app.money import money_compact_ngn, money_text
 from app.trial_balance import merge_trial_balance
 
 # BC bankAccounts often put the bank in `name` (e.g. "Zenith - NGN"), not bankName.
@@ -281,6 +281,7 @@ def _exception_bucket(row: dict) -> str | None:
 def exception_counts(rows: list[dict], tasks: list[dict] | None = None) -> dict:
     """Counts for exception tiles: Unlinked, Unknown, Stale, Ungoverned, Closed with balance."""
     counts = {
+        "dormant": 0,  # DOR-* until bank activity feeds are live
         "unlinked": 0,
         "unknown": 0,
         "stale": 0,
@@ -582,6 +583,10 @@ def bank_relationships(conn, entity_code: str | None = ADVANCLY_ENTITY_CODE, unm
         )
     banks.sort(key=lambda item: (-item["accounts"], item["name"].lower()))
     synced = sum(1 for row in rows if row.get("sync_status") == "Synced")
+    awaiting_route = sum(
+        1 for row in rows if (row.get("route_status") or "") in ("Awaiting route", "Unlinked")
+    )
+    failed_sync = sum(1 for row in rows if (row.get("sync_status") or "") in ("Failed", "Partial", "Stale"))
     coverage = register_coverage(rows)
     return {
         "banks": banks,
@@ -590,9 +595,12 @@ def bank_relationships(conn, entity_code: str | None = ADVANCLY_ENTITY_CODE, unm
         "active_count": sum(1 for row in rows if row.get("active")),
         "inactive_count": sum(1 for row in rows if not row.get("active")),
         "synced_count": synced,
+        "awaiting_route_count": awaiting_route,
+        "failed_sync_count": failed_sync,
         "coverage": coverage,
         "exceptions": exception_counts(rows),
-        "total_balance_text": money_text(total_lcy if total_lcy else None),
+        "total_balance_text": money_compact_ngn(total_lcy if total_lcy else None),
+        "total_balance_exact": money_text(total_lcy if total_lcy else None),
         "total_lcy": total_lcy,
         "rows": rows,
     }

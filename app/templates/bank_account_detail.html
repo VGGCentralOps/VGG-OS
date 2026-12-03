@@ -16,7 +16,7 @@
 <nav class="crumbs" aria-label="Breadcrumb">
   <a href="/?as_at={{ as_at }}" data-prefetch>Group summary</a><span aria-hidden="true">/</span>
   <span>{{ account.entity_name }}</span><span aria-hidden="true">/</span>
-  <a href="/bank-accounts?as_at={{ as_at }}" data-prefetch>Accounts register</a><span aria-hidden="true">/</span>
+  <a href="/bank-accounts/register?as_at={{ as_at }}" data-prefetch>Accounts register</a><span aria-hidden="true">/</span>
   <span>{{ account.bank_name }}</span>
 </nav>
 
@@ -41,7 +41,7 @@
   <div class="page-actions">
     {{ asof_group(pv, "/bank-accounts/" ~ account.bank_account_id) }}
     <a class="btn btn-secondary" href="/bank-movements?account_id={{ account.bank_account_id }}" data-prefetch>{{ icon('movements') }}Movements</a>
-    <a class="btn btn-secondary" href="/bank-accounts?as_at={{ as_at }}" data-prefetch>Back to register</a>
+    <a class="btn btn-secondary" href="/bank-accounts/register?as_at={{ as_at }}" data-prefetch>Back to register</a>
   </div>
 </header>
 

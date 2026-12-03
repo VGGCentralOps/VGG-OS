@@ -1,12 +1,8 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "_chip.html" import chip %}
 {% from "_fmt.html" import when, n %}
 {% block title %}Bank accounts register · VGG OS{% endblock %}
 {% block body %}
-{% set no_feed = grouped["IN_BC_NO_FEED"] %}
-{% set no_register = grouped["FEED_WITHOUT_BC"] %}
-{% set stale = grouped["LINKED_STALE"] %}
 {% set ex = exceptions or {} %}
 {% set cov = coverage or {} %}
 {% set f = filters or {} %}
@@ -18,10 +14,10 @@
 <header class="page-head">
   <div class="page-head-copy">
     <h1>Bank accounts register</h1>
-    <p class="lead">Every subsidiary bank account, read from Business Central and TYMS. Select an account to see its owner, governance details and data route. Period: {{ pv.label if pv else "Last 30 days" }}.</p>
+    <p class="lead">Every subsidiary bank account, read from Business Central and TYMS. Select an account to see its owner, governance details and data route.</p>
   </div>
   <div class="page-actions">
-    <form class="register-filters" method="get" action="/bank-accounts" id="register-period">
+    <form class="register-filters" method="get" action="/bank-accounts/register" id="register-period">
       <input type="hidden" name="bank" value="{{ f.bank or '' }}">
       <input type="hidden" name="type" value="{{ f.account_type or '' }}">
       <input type="hidden" name="status" value="{{ f.status or '' }}">
@@ -87,48 +83,10 @@
   </div>
 </section>
 
-{% if cov.by_type or cov.by_lifecycle or cov.by_route %}
-<section class="panel panel-tight" aria-label="Coverage by type and status">
-  <h2>Coverage</h2>
-  <div class="coverage-grid">
-    <div>
-      <h3 class="coverage-title">By type</h3>
-      <ul class="coverage-list">
-        {% for label, count in cov.by_type %}
-        <li><span>{{ label }}</span><span class="tabular">{{ n(count) }}</span></li>
-        {% else %}
-        <li class="muted">No types yet</li>
-        {% endfor %}
-      </ul>
-    </div>
-    <div>
-      <h3 class="coverage-title">By status</h3>
-      <ul class="coverage-list">
-        {% for label, count in cov.by_lifecycle %}
-        <li><span>{{ label }}</span><span class="tabular">{{ n(count) }}</span></li>
-        {% else %}
-        <li class="muted">No statuses yet</li>
-        {% endfor %}
-      </ul>
-    </div>
-    <div>
-      <h3 class="coverage-title">By data route</h3>
-      <ul class="coverage-list">
-        {% for label, count in cov.by_route %}
-        <li><span>{{ label }}</span><span class="tabular">{{ n(count) }}</span></li>
-        {% else %}
-        <li class="muted">No routes yet</li>
-        {% endfor %}
-      </ul>
-    </div>
-  </div>
-</section>
-{% endif %}
-
 <section class="panel-white" aria-label="Accounts">
   <div class="panel-head">
     <h2>Accounts</h2>
-    <form class="register-filters" method="get" action="/bank-accounts" id="register-filters">
+    <form class="register-filters" method="get" action="/bank-accounts/register" id="register-filters">
       <input type="hidden" name="as_at" value="{{ pv.key if pv else 'last_30' }}">
       <input type="hidden" name="from" value="{{ date_from or '' }}">
       <input type="hidden" name="to" value="{{ date_to or '' }}">
@@ -201,7 +159,7 @@
         </select>
       </label>
       {% if f.bank or f.account_type or f.status or f.owner or f.currency or f.route or f.sync or f.company or f.q %}
-      <a class="btn btn-secondary" href="/bank-accounts?as_at={{ pv.key if pv else 'last_30' }}">Clear</a>
+      <a class="btn btn-secondary" href="/bank-accounts/register?as_at={{ pv.key if pv else 'last_30' }}">Clear</a>
       {% endif %}
     </form>
   </div>
@@ -263,92 +221,10 @@
       </tbody>
     </table>
   </div>
-  <p class="table-note" id="register-count">{{ n(rows|length) }} account{% if rows|length != 1 %}s{% endif %} shown. Balances are Business Central book balances.</p>
+  <p class="table-note" id="register-count">{{ n(rows|length) }} account{% if rows|length != 1 %}s{% endif %} shown. Balances are closing balances for the selected period.</p>
   {% else %}
   <div class="empty">{{ icon('inbox') }}<p>{% if all_rows %}No accounts match these filters. Clear a filter to see more.{% else %}No bank accounts are loaded.{% endif %}</p></div>
   {% endif %}
 </section>
-
-<section class="panel" aria-labelledby="ex-h">
-  <h2 id="ex-h">Exceptions needing action</h2>
-  <div class="exception-grid">
-    <div class="exception-tile status-tile tone-err">
-      <span>
-        <span class="label"><span class="dot dot-err" aria-hidden="true"></span>Dormant</span>
-        <span class="note">Not calculated until bank activity feeds are live</span>
-      </span>
-      <span class="value">0</span>
-    </div>
-    <a class="exception-tile status-tile tone-warn" href="/bank-accounts?status=Closed">
-      <span>
-        <span class="label"><span class="dot dot-warn" aria-hidden="true"></span>Inactive</span>
-        <span class="note">Closed or not marked active in the ERP</span>
-      </span>
-      <span class="value">{{ n((all_rows|rejectattr('active')|list|length) if all_rows is defined else 0) }}</span>
-    </a>
-    <a class="exception-tile status-tile tone-info" href="/bank-accounts?route=Awaiting+route">
-      <span>
-        <span class="label"><span class="dot dot-info" aria-hidden="true"></span>Unlinked</span>
-        <span class="note">In the ERP, no working data route</span>
-      </span>
-      <span class="value">{{ n(ex.unlinked or 0) }}</span>
-    </a>
-    <a class="exception-tile status-tile tone-err" href="#tasks-no-register">
-      <span>
-        <span class="label"><span class="dot dot-err" aria-hidden="true"></span>Unknown</span>
-        <span class="note">Bank data, no ERP record</span>
-      </span>
-      <span class="value">{{ n(ex.unknown or 0) }}</span>
-    </a>
-    <a class="exception-tile status-tile tone-warn" href="/bank-accounts?sync=Failed">
-      <span>
-        <span class="label"><span class="dot dot-warn" aria-hidden="true"></span>Stale</span>
-        <span class="note">No new data / needs re-authorisation</span>
-      </span>
-      <span class="value">{{ n(ex.stale or 0) }}</span>
-    </a>
-    <a class="exception-tile status-tile tone-neutral" href="/bank-accounts?owner=(ungoverned)">
-      <span>
-        <span class="label"><span class="dot dot-neutral" aria-hidden="true"></span>Ungoverned</span>
-        <span class="note">No accountable owner</span>
-      </span>
-      <span class="value">{{ n(ex.ungoverned or 0) }}</span>
-    </a>
-  </div>
-</section>
-
-<div class="grid-2" id="tasks-no-feed">
-  <section class="card">
-    <div class="card-head"><div class="card-title">{{ icon('alert') }}<h2>Unlinked</h2></div><span class="count{% if no_feed %} is-hot{% endif %}">{{ no_feed|length }}</span></div>
-    <div class="card-body">
-      {% if no_feed %}
-      <ul class="list-plain">{% for task in no_feed %}<li>{{ chip('waiting', 'Open') }}<span class="grow">{{ task.detail }}</span></li>{% endfor %}</ul>
-      {% else %}<p class="empty-inline">None.</p>{% endif %}
-    </div>
-  </section>
-  <section class="card" id="tasks-no-register">
-    <div class="card-head"><div class="card-title">{{ icon('alert') }}<h2>Unknown</h2></div><span class="count{% if no_register %} is-hot{% endif %}">{{ no_register|length }}</span></div>
-    <div class="card-body">
-      {% if no_register %}
-      <ul class="list-plain">{% for task in no_register %}<li>{{ chip('attention', 'Open') }}<span class="grow">{{ task.detail }}{% if task.feed_reference %} <code>{{ task.feed_reference }}</code>{% endif %}</span></li>{% endfor %}</ul>
-      {% else %}<p class="empty-inline">None.</p>{% endif %}
-    </div>
-  </section>
-  <section class="card" id="tasks-stale">
-    <div class="card-head"><div class="card-title">{{ icon('clock') }}<h2>Stale</h2></div><span class="count{% if stale %} is-hot{% endif %}">{{ stale|length }}</span></div>
-    <div class="card-body">
-      {% if stale %}
-      <ul class="list-plain">{% for task in stale %}<li>{{ chip('waiting', 'Open') }}<span class="grow">{{ task.detail }}</span></li>{% endfor %}</ul>
-      {% else %}<p class="empty-inline">None.</p>{% endif %}
-    </div>
-  </section>
-  <section class="card">
-    <div class="card-head"><div class="card-title">{{ icon('shield') }}<h2>Dormancy</h2></div></div>
-    <div class="card-body">
-      <p class="empty-inline">Dormancy is not calculated until bank activity feeds are live.</p>
-      {% if rule %}<p class="muted small mt">Rule stored for group default{% if not rule.enabled %} · currently off{% endif %}.</p>{% endif %}
-    </div>
-  </section>
-</div>
 
 {% endblock %}

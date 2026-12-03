@@ -2,236 +2,25 @@
 {% from "_icons.html" import icon %}
 {% from "_chip.html" import chip %}
 {% from "_fmt.html" import n, when, period %}
-{% from "_asof.html" import asof_group %}
-{% block title %}Group summary · VGG OS{% endblock %}
+{% block title %}Overview · VGG OS{% endblock %}
 {% block body %}
 {% set bank_ok = "bank:read" in scopes %}
-{% set br = bank_report %}
-{% set ex = exceptions or (br.exceptions if br else {}) or {} %}
-{% set cov = coverage or (br.coverage if br else {}) or {} %}
-{% set pv = period_view %}
-{% set task_rows = tasks or [] %}
-{% set synced_pct = ((br.synced_count / br.account_count * 100) if br and br.account_count else 0)|round(1) %}
 <div class="dash">
   <header class="page-head">
     <div class="page-head-copy">
-      <h1>Group summary</h1>
+      <h1>Overview</h1>
       <p class="lead">
-        {% if active_entity %}Coverage and activity for {{ active_entity.name }}.{% else %}Coverage, open items, and recent activity for the selected company.{% endif %}
-        As at {{ pv.label if pv else "Today" }}.
+        {% if active_entity %}Coverage and activity for {{ active_entity.name }}.{% else %}Coverage, open items, and recent activity for the loaded companies.{% endif %}
         {% if shell_period %} Books period {{ period(shell_period[0], shell_period[1]) }}.{% endif %}
       </p>
     </div>
     <div class="page-actions">
-      {{ asof_group(pv, "/", {"entity": entity_code}) }}
-      {% if can_export %}<a class="btn btn-secondary" href="/bank-accounts.csv">{{ icon('download') }}Export</a>{% endif %}
-      {% if bank_ok %}<a class="btn btn-primary" href="/bank-relationships?as_at={{ pv.key if pv else 'today' }}" data-prefetch>Bank relationships</a>{% endif %}
+      <a class="btn btn-secondary" href="/reports" data-prefetch>{{ icon('list') }}Reports</a>
+      <a class="btn btn-secondary" href="/books" data-prefetch>{{ icon('books') }}Books</a>
+      {% if bank_ok %}<a class="btn btn-primary" href="/bank-accounts" data-prefetch>{{ icon('bank') }}Bank accounts</a>{% endif %}
     </div>
   </header>
 
-  {% if bank_ok and br %}
-  <section class="panel panel-tight" aria-label="Cash position">
-    <div class="status-grid">
-      <div class="status-tile tone-neutral">
-        <span class="label">Total balance</span>
-        <span class="value">{{ br.total_balance_text }}</span>
-        <span class="note">BC book balances (LCY). USD equivalent: Not available</span>
-      </div>
-      <div class="status-tile tone-neutral">
-        <span class="label">Money in</span>
-        <span class="value placeholder-value">{{ pv.money_in_text if pv else "0" }}</span>
-        <span class="note">{{ pv.tx_count if pv else 0 }} transactions · {{ pv.money_note if pv else "Not available until bank feeds are live" }}</span>
-      </div>
-      <div class="status-tile tone-neutral">
-        <span class="label">Money out</span>
-        <span class="value placeholder-value">{{ pv.money_out_text if pv else "0" }}</span>
-        <span class="note">{{ pv.tx_count if pv else 0 }} transactions · {{ pv.money_note if pv else "Not available until bank feeds are live" }}</span>
-      </div>
-    </div>
-  </section>
-
-  <section class="panel panel-tight" aria-label="Coverage">
-    <div class="status-grid">
-      <div class="status-tile tone-neutral">
-        <span class="label">Total accounts</span>
-        <span class="value">{{ n(br.account_count) }}</span>
-        <span class="note">Monitored in the register</span>
-      </div>
-      <div class="status-tile tone-neutral">
-        <span class="label">Subsidiaries</span>
-        <span class="value">{{ n(company_count) }}</span>
-        <span class="note">Companies holding accounts</span>
-      </div>
-      <div class="status-tile tone-neutral">
-        <span class="label">Banks</span>
-        <span class="value">{{ n(br.bank_count) }}</span>
-        <span class="note">Banking relationships</span>
-      </div>
-      <div class="status-tile tone-neutral">
-        <div>
-          <span class="label">Data health</span>
-          <span class="value">{{ n(br.synced_count) }} <span class="kpi-hint">of {{ n(br.account_count) }} synced</span></span>
-        </div>
-        {% if br.account_count %}
-        <svg class="health-svg" viewBox="0 0 100 8" role="img" aria-label="{{ br.synced_count }} synced of {{ br.account_count }}">
-          <rect x="0" y="0" width="100" height="8" rx="4" fill="#E9EEF0"></rect>
-          <rect x="0" y="0" width="{{ synced_pct }}" height="8" rx="4" fill="#51B74B"></rect>
-        </svg>
-        {% endif %}
-        <span class="note">{{ n(br.active_count) }} active · {{ n(br.inactive_count) }} inactive</span>
-      </div>
-    </div>
-  </section>
-
-  <section class="panel" aria-labelledby="ex-h">
-    <h2 id="ex-h">Exceptions needing action</h2>
-    <div class="exception-grid">
-      <div class="exception-tile status-tile tone-err">
-        <span>
-          <span class="label"><span class="dot dot-err" aria-hidden="true"></span>Dormant</span>
-          <span class="note">Not calculated until bank activity feeds are live</span>
-        </span>
-        <span class="value">0</span>
-      </div>
-      <a class="exception-tile status-tile tone-warn" href="/bank-accounts?status=Closed" data-prefetch>
-        <span>
-          <span class="label"><span class="dot dot-warn" aria-hidden="true"></span>Inactive</span>
-          <span class="note">Closed or not marked active in the ERP</span>
-        </span>
-        <span class="value">{{ n(br.inactive_count or 0) }}</span>
-      </a>
-      <a class="exception-tile status-tile tone-info" href="/bank-accounts?route=Awaiting+route" data-prefetch>
-        <span>
-          <span class="label"><span class="dot dot-info" aria-hidden="true"></span>Unlinked</span>
-          <span class="note">In the ERP, no working data route</span>
-        </span>
-        <span class="value">{{ n(ex.unlinked or 0) }}</span>
-      </a>
-      <a class="exception-tile status-tile tone-err" href="/bank-accounts#tasks-no-register" data-prefetch>
-        <span>
-          <span class="label"><span class="dot dot-err" aria-hidden="true"></span>Unknown</span>
-          <span class="note">Bank data, no ERP record</span>
-        </span>
-        <span class="value">{{ n(ex.unknown or 0) }}</span>
-      </a>
-      <a class="exception-tile status-tile tone-warn" href="/bank-accounts?sync=Failed" data-prefetch>
-        <span>
-          <span class="label"><span class="dot dot-warn" aria-hidden="true"></span>Stale</span>
-          <span class="note">No new data / needs re-authorisation</span>
-        </span>
-        <span class="value">{{ n(ex.stale or 0) }}</span>
-      </a>
-      <a class="exception-tile status-tile tone-neutral" href="/bank-accounts?owner=(ungoverned)" data-prefetch>
-        <span>
-          <span class="label"><span class="dot dot-neutral" aria-hidden="true"></span>Ungoverned</span>
-          <span class="note">No accountable owner</span>
-        </span>
-        <span class="value">{{ n(ex.ungoverned or 0) }}</span>
-      </a>
-    </div>
-  </section>
-
-  {% if cov.by_type or cov.by_lifecycle %}
-  <section class="panel panel-tight" aria-label="Account counts before balances">
-    <h2>Account counts</h2>
-    <p class="lead muted">Before live bank balances (P1), the summary shows counts by type and status.</p>
-    <div class="coverage-grid">
-      <div>
-        <h3 class="coverage-title">By type</h3>
-        <ul class="coverage-list">
-          {% for label, count in cov.by_type %}
-          <li><span>{{ label }}</span><span class="tabular">{{ n(count) }}</span></li>
-          {% endfor %}
-        </ul>
-      </div>
-      <div>
-        <h3 class="coverage-title">By status</h3>
-        <ul class="coverage-list">
-          {% for label, count in cov.by_lifecycle %}
-          <li><span>{{ label }}</span><span class="tabular">{{ n(count) }}</span></li>
-          {% endfor %}
-        </ul>
-      </div>
-      <div>
-        <h3 class="coverage-title">By data route</h3>
-        <ul class="coverage-list">
-          {% for label, count in cov.by_route %}
-          <li><span>{{ label }}</span><span class="tabular">{{ n(count) }}</span></li>
-          {% endfor %}
-        </ul>
-      </div>
-    </div>
-  </section>
-  {% endif %}
-
-  <div class="split-2">
-    <section class="panel-white">
-      <div class="panel-head">
-        <h2>By subsidiary</h2>
-        <a href="/bank-accounts" data-prefetch>See full table</a>
-      </div>
-      {% if companies %}
-      <div class="table-wrap mid">
-        <table class="data">
-          <thead><tr><th>Company</th><th class="num">Accounts</th><th class="num">Balance (LCY)</th><th class="num">Money in</th><th class="num">Money out</th><th>Data health</th></tr></thead>
-          <tbody>
-            {% for row in companies %}
-            <tr>
-              <td><a class="table-link" href="/bank-accounts?entity={{ row.entity_code }}&amp;as_at={{ pv.key if pv else 'today' }}" data-prefetch>{{ row.entity_name }}</a></td>
-              <td class="num">{{ n(row.bank_accounts or 0) }}</td>
-              <td class="num tabular">{{ row.balance_lcy_text or "—" }}</td>
-              <td class="num placeholder-value">0</td>
-              <td class="num placeholder-value">0</td>
-              <td>
-                <span class="status-inline">
-                  <span class="dot {% if row.bank_accounts or row.gl_entries %}dot-ok{% else %}dot-warn{% endif %}" aria-hidden="true"></span>
-                  {% if row.bank_accounts %}{{ n(row.bank_accounts) }} in register{% elif row.gl_entries %}Books loaded{% else %}Empty{% endif %}
-                </span>
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% else %}
-      <div class="empty">{{ icon('inbox') }}<p>No companies are available.</p></div>
-      {% endif %}
-    </section>
-
-    <section class="panel-white">
-      <div class="panel-head">
-        <h2>By bank</h2>
-        <a href="/bank-relationships" data-prefetch>See full table</a>
-      </div>
-      {% if br.banks %}
-      <div class="table-wrap mid">
-        <table class="data">
-          <thead><tr><th>Bank</th><th class="num">Accounts</th><th class="num">Balance (LCY)</th><th class="num">Money in</th><th class="num">Money out</th><th>Share</th></tr></thead>
-          <tbody>
-            {% for row in br.banks[:8] %}
-            <tr>
-              <td><a class="table-link" href="/bank-relationships/{{ row.slug }}?as_at={{ pv.key if pv else 'today' }}" data-prefetch>{{ row.name }}</a></td>
-              <td class="num">{{ n(row.accounts) }}</td>
-              <td class="num tabular">{{ row.balance_text }}</td>
-              <td class="num placeholder-value">0</td>
-              <td class="num placeholder-value">0</td>
-              <td>
-                <div class="share-bar">
-                  <span class="track"><span class="fill" data-share="{{ row.share }}"></span></span>
-                  <span>{{ row.share_text }}</span>
-                </div>
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% else %}
-      <div class="empty">{{ icon('inbox') }}<p>No bank relationships loaded.</p></div>
-      {% endif %}
-    </section>
-  </div>
-  {% else %}
   <section class="kpis" aria-label="Key figures">
     <a class="kpi tone-blue" href="/books" data-prefetch>
       <span class="kpi-top"><span class="kpi-label">Companies</span><span class="kpi-icon">{{ icon('books') }}</span></span>
@@ -246,12 +35,17 @@
       <span class="kpi-top"><span class="kpi-label">G/L entries</span><span class="kpi-icon">{{ icon('scale') }}</span></span>
       <span class="kpi-value">{{ n(gl_count) }}</span>
     </a>
+    {% if bank_ok %}
+    <a class="kpi tone-teal" href="/bank-accounts" data-prefetch>
+      <span class="kpi-top"><span class="kpi-label">Bank accounts</span><span class="kpi-icon">{{ icon('bank') }}</span></span>
+      <span class="kpi-value">{{ n(bank_count) }}</span>
+    </a>
+    {% endif %}
     <a class="kpi tone-violet" href="/repositories" data-prefetch>
       <span class="kpi-top"><span class="kpi-label">Library files</span><span class="kpi-icon">{{ icon('folder') }}</span></span>
       <span class="kpi-value">{{ n(file_count) }}</span>
     </a>
   </section>
-  {% endif %}
 
   <section class="panel panel-tight" aria-label="Finance coverage">
     <div class="status-grid">
@@ -279,6 +73,33 @@
   </section>
 
   <div class="split-2">
+    <section class="panel-white">
+      <div class="panel-head">
+        <h2>Companies</h2>
+        <a href="/books" data-prefetch>Books</a>
+      </div>
+      {% if companies %}
+      <div class="table-wrap mid">
+        <table class="data">
+          <thead><tr><th>Company</th><th class="num">Accounts</th><th class="num">Banks</th><th class="num">G/L</th><th>G/L range</th></tr></thead>
+          <tbody>
+            {% for row in companies %}
+            <tr>
+              <td>{{ row.entity_name }}<div class="cell-sub mono">{{ row.entity_code }}</div></td>
+              <td class="num">{{ n(row.accounts or 0) }}</td>
+              <td class="num">{{ n(row.bank_accounts or 0) }}</td>
+              <td class="num">{{ n(row.gl_entries or 0) }}</td>
+              <td class="nowrap tabular small">{% if row.gl_from %}{{ row.gl_from }} → {{ row.gl_to }}{% else %}—{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty">{{ icon('inbox') }}<p>No companies are available.</p></div>
+      {% endif %}
+    </section>
+
     <section class="panel-white">
       <div class="panel-head">
         <h2>Recent G/L</h2>
@@ -313,7 +134,9 @@
       </div>
       {% endif %}
     </section>
+  </div>
 
+  <div class="split-2">
     <section class="panel-white">
       <div class="panel-head">
         <h2>Library</h2>
@@ -345,58 +168,32 @@
       <div class="empty">{{ icon('inbox') }}<p>Library is empty.</p></div>
       {% endif %}
     </section>
-  </div>
 
-  {% if bank_ok %}
-  <div class="split-2">
+    {% if bank_ok %}
     <section class="panel-white">
       <div class="panel-head">
-        <h2>Active banks</h2>
-        <a href="/bank-accounts" data-prefetch>Register</a>
+        <h2>Bank workspace</h2>
+        <a href="/bank-accounts" data-prefetch>Open</a>
       </div>
-      {% if active_banks %}
-      <div class="table-wrap mid">
-        <table class="data">
-          <thead><tr><th>Account</th><th class="num">Entries</th><th>Last posted</th></tr></thead>
-          <tbody>
-            {% for row in active_banks %}
-            <tr>
-              <td>
-                <a class="entry" href="/bank-accounts/{{ row.id }}" data-prefetch>{{ icon('bank') }}<span>{{ row.bank_name }}<span class="cell-sub mono">{{ row.account_display }} · {{ row.currency_code or "—" }}</span></span></a>
-              </td>
-              <td class="num">{{ n(row.entries) }}</td>
-              <td class="nowrap tabular">{{ when(row.last_posting_date, false) }}</td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
+      <div class="status-grid">
+        <a class="status-tile tone-neutral" href="/bank-accounts" data-prefetch>
+          <span class="label">Accounts</span>
+          <span class="value">{{ n(bank_count) }}</span>
+          <span class="note">In the bank register</span>
+        </a>
+        <a class="status-tile tone-neutral" href="/bank-tasks" data-prefetch>
+          <span class="label">Open items</span>
+          <span class="value">{{ n(task_count) }}</span>
+          <span class="note">Bank governance queue</span>
+        </a>
+        <a class="status-tile tone-neutral" href="/bank-movements" data-prefetch>
+          <span class="label">Movements</span>
+          <span class="value">{{ n(movement_count) }}</span>
+          <span class="note">BC bank ledger lines</span>
+        </a>
       </div>
-      {% else %}
-      <div class="empty">{{ icon('inbox') }}<p>No bank ledger activity yet.</p></div>
-      {% endif %}
     </section>
-
-    <section class="panel-white">
-      <div class="panel-head">
-        <h2>Open items</h2>
-        <a href="/bank-accounts" data-prefetch>Review</a>
-      </div>
-      {% if tasks %}
-      <div class="card-body">
-        <ul class="list-plain">
-          {% for task in tasks %}
-          <li>
-            {{ chip('waiting', task.title) }}
-            <span class="grow">{{ task.detail }}{% if task.feed_reference %} <code>{{ task.feed_reference }}</code>{% endif %}</span>
-          </li>
-          {% endfor %}
-        </ul>
-      </div>
-      {% else %}
-      <div class="empty">{{ icon('check') }}<p>No open bank items.</p></div>
-      {% endif %}
-    </section>
+    {% endif %}
   </div>
-  {% endif %}
 </div>
 {% endblock %}

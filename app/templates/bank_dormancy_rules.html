@@ -5,13 +5,16 @@
 {% block title %}Dormancy rules · VGG OS{% endblock %}
 {% block body %}
 {% set pv = period_view %}
+{% set erp_open = erp_open_count or 0 %}
+{% set erp_closed = erp_closed_count or 0 %}
+{% set erp_inactive = erp_inactive_count or 0 %}
 <header class="page-head">
   <div class="page-head-copy">
     <h1>Dormancy rules</h1>
-    <p class="lead">VGG OS records the dormancy status each bank provides. It does not calculate dormancy. Rules below are stored for when bank-provided statuses start arriving. As at {{ pv.label if pv else "Today" }}.</p>
+    <p class="lead">VGG OS records the dormancy status each bank provides. It does not calculate dormancy from ERP alone. As at {{ pv.label if pv else "Today" }}.</p>
   </div>
   <div class="page-actions">
-    {{ asof_group(pv, "/bank-dormancy-rules", {"entity": entity_code}) }}
+    {{ asof_group(pv, "/bank-dormancy-rules") }}
   </div>
 </header>
 
@@ -21,21 +24,21 @@
     <div class="status-tile tone-ok">
       <span class="label">Active (bank)</span>
       <span class="note">Bank-provided status</span>
-      <span class="value placeholder-value">0</span>
+      <span class="value">0</span>
     </div>
     <div class="status-tile tone-warn">
       <span class="label">Inactive (bank)</span>
       <span class="note">Bank-provided status</span>
-      <span class="value placeholder-value">0</span>
+      <span class="value">0</span>
     </div>
     <div class="status-tile tone-err">
       <span class="label">Dormant (bank)</span>
       <span class="note">Bank-provided status</span>
-      <span class="value placeholder-value">0</span>
+      <span class="value">0</span>
     </div>
     <div class="status-tile tone-neutral">
       <span class="label">Not provided by bank</span>
-      <span class="note">All accounts today</span>
+      <span class="note">All pulled accounts today</span>
       <span class="value">{{ n(account_count or 0) }}</span>
     </div>
   </div>
@@ -57,7 +60,7 @@
   {% else %}
   <div class="coming-panel">
     <strong>No dormancy rule loaded</strong>
-    <p>When a group default is stored it will show here. Account activity status remains “Not provided by bank” until banks supply a status.</p>
+    <p>When a group default is stored it will show here.</p>
   </div>
   {% endif %}
 </section>
@@ -78,26 +81,47 @@
       <tbody>
         <tr>
           <td>Active</td>
-          <td class="num placeholder-value">0</td>
+          <td class="num">0</td>
           <td><span class="muted">Not available yet</span></td>
         </tr>
         <tr>
           <td>Inactive</td>
-          <td class="num placeholder-value">0</td>
+          <td class="num">0</td>
           <td><span class="muted">Not available yet</span></td>
         </tr>
         <tr>
           <td>Dormant</td>
-          <td class="num placeholder-value">0</td>
+          <td class="num">0</td>
           <td><span class="muted">Not available yet</span></td>
         </tr>
         <tr>
           <td>Not provided by bank</td>
           <td class="num">{{ n(account_count or 0) }}</td>
-          <td><a class="table-link" href="/bank-accounts" data-prefetch>View register</a></td>
+          <td><a class="table-link" href="/bank-accounts/register" data-prefetch>View register</a></td>
         </tr>
       </tbody>
     </table>
+  </div>
+</section>
+
+<section class="panel-white">
+  <div class="panel-head">
+    <h2>ERP lifecycle (reference only)</h2>
+    <span class="meta">From Business Central · not dormancy</span>
+  </div>
+  <div class="status-grid">
+    <div class="status-tile tone-ok">
+      <span class="label">Open in ERP</span>
+      <span class="value">{{ n(erp_open) }}</span>
+    </div>
+    <div class="status-tile tone-warn">
+      <span class="label">Inactive / blocked in ERP</span>
+      <span class="value">{{ n(erp_inactive) }}</span>
+    </div>
+    <div class="status-tile tone-neutral">
+      <span class="label">Closed in ERP</span>
+      <span class="value">{{ n(erp_closed) }}</span>
+    </div>
   </div>
 </section>
 {% endblock %}

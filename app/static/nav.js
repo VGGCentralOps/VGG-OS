@@ -291,6 +291,10 @@
     });
   }
 
+  document.querySelectorAll(".health-seg .seg[data-flex]").forEach(function (el) {
+    var raw = parseFloat(el.getAttribute("data-flex") || "0");
+    el.style.flex = String(Math.max(0, isNaN(raw) ? 0 : raw));
+  });
   document.querySelectorAll(".share-bar .fill[data-share]").forEach(function (el) {
     var raw = parseFloat(el.getAttribute("data-share") || "0");
     if (!isFinite(raw) || raw < 0) raw = 0;

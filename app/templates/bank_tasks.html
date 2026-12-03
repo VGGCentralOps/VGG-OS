@@ -8,16 +8,17 @@
 {% set no_feed = grouped["IN_BC_NO_FEED"] if grouped else [] %}
 {% set no_register = grouped["FEED_WITHOUT_BC"] if grouped else [] %}
 {% set stale = grouped["LINKED_STALE"] if grouped else [] %}
-{% set open_total = (no_feed|length) + (no_register|length) + (stale|length) %}
+{% set ungoverned = ungoverned_rows or [] %}
+{% set open_total = (no_feed|length) + (no_register|length) + (stale|length) + (ungoverned|length) %}
 {% set pv = period_view %}
 <header class="page-head">
   <div class="page-head-copy">
     <h1>Tasks and escalations</h1>
-    <p class="lead">Open mismatch and governance tasks{% if active_entity %} for {{ active_entity.name }}{% endif %}. Escalation workflows stay empty until ownership edits are live. As at {{ pv.label if pv else "Today" }}.</p>
+    <p class="lead">Open mismatch and governance tasks from the pulled register. Escalation workflows stay empty until ownership edits are live. As at {{ pv.label if pv else "Today" }}.</p>
   </div>
   <div class="page-actions">
-    {{ asof_group(pv, "/bank-tasks", {"entity": entity_code}) }}
-    <a class="btn btn-secondary" href="/bank-accounts" data-prefetch>Accounts register</a>
+    {{ asof_group(pv, "/bank-tasks") }}
+    <a class="btn btn-secondary" href="/bank-accounts/register" data-prefetch>Accounts register</a>
   </div>
 </header>
 
@@ -26,23 +27,23 @@
   <div class="status-grid">
     <div class="status-tile {% if open_total %}tone-warn{% else %}tone-ok{% endif %}">
       <span class="label">Open tasks</span>
-      <span class="note">Mismatch queue</span>
+      <span class="note">Mismatch + ungoverned queue</span>
       <span class="value">{{ n(open_total) }}</span>
     </div>
     <div class="status-tile tone-err">
       <span class="label">Overdue</span>
       <span class="note">Past deadline</span>
-      <span class="value placeholder-value">0</span>
+      <span class="value">0</span>
     </div>
     <div class="status-tile tone-info">
       <span class="label">Escalated</span>
       <span class="note">Raised to Treasury / Audit</span>
-      <span class="value placeholder-value">0</span>
+      <span class="value">0</span>
     </div>
     <div class="status-tile tone-neutral">
       <span class="label">Resolved this period</span>
       <span class="note">Closed tasks</span>
-      <span class="value placeholder-value">0</span>
+      <span class="value">0</span>
     </div>
   </div>
 </section>
@@ -73,13 +74,36 @@
     </div>
   </section>
   <section class="card">
-    <div class="card-head"><div class="card-title">{{ icon('shield') }}<h2>Escalations</h2></div><span class="count">0</span></div>
+    <div class="card-head"><div class="card-title">{{ icon('shield') }}<h2>Ungoverned</h2></div><span class="count{% if ungoverned %} is-hot{% endif %}">{{ ungoverned|length }}</span></div>
     <div class="card-body">
-      <div class="coming-panel">
-        <strong>No escalations</strong>
-        <p>Owner deadlines and Treasury escalations appear here once governance edit workflows are live. Count stays at 0.</p>
-      </div>
+      {% if ungoverned %}
+      <ul class="list-plain">
+        {% for row in ungoverned[:40] %}
+        <li>
+          {{ chip('waiting', 'Open') }}
+          <span class="grow">
+            <a class="table-link" href="/bank-accounts/{{ row.bank_account_id }}" data-prefetch>{{ row.bank_name }}</a>
+            <span class="cell-sub">{{ row.entity_name }} · {{ row.bank_institution }}</span>
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% if ungoverned|length > 40 %}
+      <p class="muted small mt">Showing 40 of {{ n(ungoverned|length) }}. <a href="/bank-accounts/register?owner=(ungoverned)" data-prefetch>See all in register</a></p>
+      {% endif %}
+      {% else %}<p class="empty-inline">None. 0 open.</p>{% endif %}
     </div>
   </section>
 </div>
+
+<section class="panel-white mt">
+  <div class="panel-head">
+    <h2>Escalations</h2>
+    <span class="meta">0 raised</span>
+  </div>
+  <div class="coming-panel">
+    <strong>No escalations</strong>
+    <p>Owner deadlines and Treasury escalations appear here once governance edit workflows are live.</p>
+  </div>
+</section>
 {% endblock %}

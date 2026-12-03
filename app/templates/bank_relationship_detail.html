@@ -40,7 +40,7 @@
       <input type="hidden" name="sync" value="{{ f.sync or '' }}">
       <input type="hidden" name="q" value="{{ f.q or '' }}">
     </form>
-    <a class="btn btn-secondary" href="/bank-accounts?as_at={{ as_at }}" data-prefetch>Register</a>
+    <a class="btn btn-secondary" href="/bank-accounts/register?as_at={{ as_at }}" data-prefetch>Register</a>
     {% if can_export %}<a class="btn btn-secondary" href="/bank-accounts.csv">{{ icon('download') }}Export</a>{% endif %}
   </div>
 </header>
@@ -123,7 +123,7 @@
       <tbody>
         {% for row in detail.companies %}
         <tr>
-          <td><a class="table-link" href="/bank-accounts?company={{ row.name|urlencode }}&amp;as_at={{ as_at }}" data-prefetch>{{ row.name }}</a></td>
+          <td><a class="table-link" href="/bank-accounts/register?company={{ row.name|urlencode }}&amp;as_at={{ as_at }}" data-prefetch>{{ row.name }}</a></td>
           <td class="num">{{ n(row.accounts) }}</td>
           <td class="num">{{ n(row.active) }}</td>
           <td class="num">{{ n(row.inactive) }}</td>
@@ -245,7 +245,7 @@
       {% endif %}
       Money in / out stay at 0 until bank activity feeds are live.
     </p>
-    <a href="/bank-accounts?as_at={{ as_at }}" data-prefetch>See all accounts in the register</a>
+    <a href="/bank-accounts/register?as_at={{ as_at }}" data-prefetch>See all accounts in the register</a>
   </div>
   {% else %}
   <div class="empty">{{ icon('inbox') }}<p>{% if f.company or f.currency or f.status or f.sync or f.q %}No accounts match these filters. Clear a filter to see more.{% else %}No accounts at this bank.{% endif %}</p></div>

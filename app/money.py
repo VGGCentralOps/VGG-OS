@@ -69,3 +69,18 @@ def money_text(value: Decimal | None) -> str:
     if cents == value:
         return f"{cents:,.2f}"
     return format(value, ",f")
+
+
+def money_compact_ngn(value: Decimal | None) -> str:
+    """Prototype-style group totals: NGN 6.42bn / NGN 320.5m / NGN 12,450.00."""
+    if value is None:
+        return "Missing"
+    amount = abs(value)
+    sign = "-" if value < 0 else ""
+    if amount >= Decimal("1000000000"):
+        scaled = (amount / Decimal("1000000000")).quantize(Decimal("0.01"))
+        return f"{sign}NGN {scaled}bn"
+    if amount >= Decimal("1000000"):
+        scaled = (amount / Decimal("1000000")).quantize(Decimal("0.01"))
+        return f"{sign}NGN {scaled}m"
+    return f"{sign}NGN {money_text(amount)}"

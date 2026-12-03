@@ -347,19 +347,7 @@ def create_app(settings: Settings | None = None, appraisal=None, jwks=None, limi
             if active and entity_code != hinted:
                 board = overview_board(conn, entity_code, entities=entities)
             totals = board.get("totals") or {}
-            bank_report = None
-            coverage = None
-            exceptions = None
-            period_view = read_as_of(request)
-            if "bank:read" in session.scopes:
-                # Group summary is group-wide; company tabs still scope books/TB elsewhere.
-                bank_report = bank_relationships(conn, GROUP_ENTITY_CODE, unmask=False)
-                tasks = board.get("tasks") or []
-                coverage = bank_report.get("coverage")
-                exceptions = exception_counts(bank_report.get("rows") or [], tasks)
-                bank_report["exceptions"] = exceptions
             payload = {
-                "period_view": period_view,
                 "company_count": totals.get("companies", 0),
                 "account_count": board.get("account_count", 0),
                 "gl_count": board.get("gl_count", 0),
@@ -371,15 +359,10 @@ def create_app(settings: Settings | None = None, appraisal=None, jwks=None, limi
                 "published_report_count": board.get("published_report_count", 0),
                 "pending_report_count": board.get("pending_report_count", 0),
                 "companies": board.get("companies") or [],
-                "tasks": board.get("tasks") or [],
                 "library": board.get("library") or [],
-                "active_banks": board.get("active_banks") or [],
                 "recent_gl": board.get("recent_gl") or [],
                 "trial_months": board.get("trial_months") or [],
                 "movement_months_list": board.get("movement_months") or [],
-                "bank_report": bank_report,
-                "coverage": coverage,
-                "exceptions": exceptions,
                 "shell_entities": entities,
                 "active_entity": active,
                 "entity_code": entity_code,
@@ -622,7 +605,7 @@ def create_app(settings: Settings | None = None, appraisal=None, jwks=None, limi
         if not isinstance(session, SessionView):
             return session
         if not same(csrf_token, session.csrf):
-            return RedirectResponse("/bank-accounts", status_code=303)
+            return RedirectResponse("/bank-accounts/register", status_code=303)
         with db() as conn:
             _entities, _active, entity_code = active_scope(request, conn)
             row = conn.execute("SELECT id FROM core.entity WHERE code = %s", (entity_code,)).fetchone()
@@ -630,7 +613,7 @@ def create_app(settings: Settings | None = None, appraisal=None, jwks=None, limi
                 with conn.transaction():
                     SyncService(current).refresh_tasks(conn, row["id"])
             conn.commit()
-        return RedirectResponse("/bank-accounts", status_code=303)
+        return RedirectResponse("/bank-accounts/register", status_code=303)
 
     @app.get("/trial-balance", response_class=HTMLResponse)
     def trial(request: Request, year: int | None = None, month: int | None = None):
@@ -681,6 +664,52 @@ def create_app(settings: Settings | None = None, appraisal=None, jwks=None, limi
         return Response(_trial_csv(report), media_type="text/csv", headers={"Cache-Control": "no-store"})
 
     @app.get("/bank-accounts", response_class=HTMLResponse)
+    def bank_group_summary(request: Request):
+        session = guard(request, "bank:read")
+        if not isinstance(session, SessionView):
+            return session
+        period_view = read_as_of(request)
+        with db() as conn:
+            entities, active, entity_code = active_scope(request, conn)
+            board = overview_board(conn, entity_code, entities=entities)
+            totals = board.get("totals") or {}
+            # Group summary is group-wide; company tabs still scope books/TB elsewhere.
+            bank_report = bank_relationships(conn, GROUP_ENTITY_CODE, unmask=False)
+            tasks = open_tasks(conn, GROUP_ENTITY_CODE)
+            coverage = bank_report.get("coverage")
+            exceptions = exception_counts(bank_report.get("rows") or [], tasks)
+            bank_report["exceptions"] = exceptions
+            holding_companies = [
+                row for row in (board.get("companies") or []) if int(row.get("bank_accounts") or 0) > 0
+            ]
+            _audit(
+                conn,
+                session.principal_id,
+                "BANK_GROUP_SUMMARY_VIEW",
+                "bank_register",
+                entity_code,
+                {"accounts": bank_report.get("account_count"), "banks": bank_report.get("bank_count")},
+            )
+            conn.commit()
+        return page(
+            request,
+            session,
+            "bank_summary.html",
+            period_view=period_view,
+            company_count=len(holding_companies) or totals.get("companies", 0),
+            bank_report=bank_report,
+            coverage=coverage,
+            exceptions=exceptions,
+            companies=holding_companies or (board.get("companies") or []),
+            shell_entities=[],
+            active_entity=None,
+            entity_code=GROUP_ENTITY_CODE,
+            shell_period=None,
+            last_daily_run=None,
+            show_usd=False,
+        )
+
+    @app.get("/bank-accounts/register", response_class=HTMLResponse)
     def banks(request: Request):
         session = guard(request, "bank:read")
         if not isinstance(session, SessionView):
@@ -719,11 +748,6 @@ def create_app(settings: Settings | None = None, appraisal=None, jwks=None, limi
                 {"filters": {k: v for k, v in filters.items() if v}, "rows": len(rows)},
             )
             conn.commit()
-        grouped = {
-            "IN_BC_NO_FEED": [task for task in tasks if task["mismatch_code"] == "IN_BC_NO_FEED"],
-            "FEED_WITHOUT_BC": [task for task in tasks if task["mismatch_code"] == "FEED_WITHOUT_BC"],
-            "LINKED_STALE": [task for task in tasks if task["mismatch_code"] == "LINKED_STALE"],
-        }
         filter_options = {
             "companies": sorted({r["entity_name"] for r in all_rows if r.get("entity_name")}),
             "banks": sorted({r["bank_institution"] for r in all_rows}),
@@ -740,7 +764,6 @@ def create_app(settings: Settings | None = None, appraisal=None, jwks=None, limi
             "bank_accounts.html",
             rows=rows,
             all_rows=all_rows,
-            grouped=grouped,
             coverage=coverage,
             exceptions=exceptions,
             filters=filters,
@@ -775,7 +798,7 @@ def create_app(settings: Settings | None = None, appraisal=None, jwks=None, limi
                 )
                 conn.commit()
         if account is None:
-            return RedirectResponse("/bank-accounts", status_code=303)
+            return RedirectResponse("/bank-accounts/register", status_code=303)
         return page(
             request,
             session,
@@ -959,11 +982,16 @@ def create_app(settings: Settings | None = None, appraisal=None, jwks=None, limi
         with db() as conn:
             entities, active, entity_code = active_scope(request, conn)
             rows = register_rows(conn, GROUP_ENTITY_CODE, unmask=False)
+        # Bank-side feed not live: every account is "not yet fed" with BC book balance only.
         return page(
             request,
             session,
             "bank_reconciliation.html",
+            rows=rows,
             account_count=len(rows),
+            fed_count=0,
+            matched_count=0,
+            variance_count=0,
             period_view=period_view,
             shell_entities=entities,
             active_entity=active,
@@ -978,10 +1006,22 @@ def create_app(settings: Settings | None = None, appraisal=None, jwks=None, limi
         period_view = read_as_of(request)
         with db() as conn:
             entities, active, entity_code = active_scope(request, conn)
+            rows = register_rows(conn, GROUP_ENTITY_CODE, unmask=False)
+        statement_accounts = [
+            row
+            for row in rows
+            if (row.get("data_route") or "").upper() in {"STATEMENT_FILE", "SHAREPOINT", "STATEMENT"}
+            or "statement" in (row.get("route_status") or "").lower()
+        ]
+        awaiting_route = sum(
+            1 for row in rows if (row.get("route_status") or "") in ("Awaiting route", "Unlinked")
+        )
         return page(
             request,
             session,
             "bank_statements.html",
+            statement_accounts=statement_accounts,
+            awaiting_route_count=awaiting_route,
             period_view=period_view,
             shell_entities=entities,
             active_entity=active,
@@ -997,16 +1037,21 @@ def create_app(settings: Settings | None = None, appraisal=None, jwks=None, limi
         with db() as conn:
             entities, active, entity_code = active_scope(request, conn)
             tasks = open_tasks(conn, GROUP_ENTITY_CODE)
+            rows = register_rows(conn, GROUP_ENTITY_CODE, unmask=False)
         grouped = {
             "IN_BC_NO_FEED": [task for task in tasks if task["mismatch_code"] == "IN_BC_NO_FEED"],
             "FEED_WITHOUT_BC": [task for task in tasks if task["mismatch_code"] == "FEED_WITHOUT_BC"],
             "LINKED_STALE": [task for task in tasks if task["mismatch_code"] == "LINKED_STALE"],
         }
+        ungoverned_rows = [
+            row for row in rows if (row.get("governance_status") or "") == "Ungoverned" or not row.get("accountable_owner")
+        ]
         return page(
             request,
             session,
             "bank_tasks.html",
             grouped=grouped,
+            ungoverned_rows=ungoverned_rows,
             period_view=period_view,
             shell_entities=entities,
             active_entity=active,
@@ -1023,12 +1068,18 @@ def create_app(settings: Settings | None = None, appraisal=None, jwks=None, limi
             entities, active, entity_code = active_scope(request, conn)
             rule = dormancy_rule(conn)
             rows = register_rows(conn, GROUP_ENTITY_CODE, unmask=False)
+        erp_open = sum(1 for row in rows if (row.get("lifecycle_status") or "") == "Open")
+        erp_closed = sum(1 for row in rows if (row.get("lifecycle_status") or "") == "Closed")
+        erp_inactive = sum(1 for row in rows if not row.get("active") and (row.get("lifecycle_status") or "") != "Closed")
         return page(
             request,
             session,
             "bank_dormancy_rules.html",
             rule=rule,
             account_count=len(rows),
+            erp_open_count=erp_open,
+            erp_closed_count=erp_closed,
+            erp_inactive_count=erp_inactive,
             period_view=period_view,
             shell_entities=entities,
             active_entity=active,

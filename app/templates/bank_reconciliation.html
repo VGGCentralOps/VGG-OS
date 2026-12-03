@@ -5,14 +5,19 @@
 {% block title %}Reconciliation · VGG OS{% endblock %}
 {% block body %}
 {% set pv = period_view %}
+{% set rows = rows or [] %}
+{% set fed = fed_count or 0 %}
+{% set matched = matched_count or 0 %}
+{% set variance = variance_count or 0 %}
+{% set not_fed = (account_count or 0) - fed %}
 <header class="page-head">
   <div class="page-head-copy">
     <h1>Reconciliation</h1>
-    <p class="lead">Match ERP book balances to bank-reported balances once Mono or statement routes are live{% if active_entity %} for {{ active_entity.name }}{% endif %}. As at {{ pv.label if pv else "Today" }}.</p>
+    <p class="lead">ERP book balances from Business Central versus bank-reported balances. Bank side fills when Mono or statement routes are live. As at {{ pv.label if pv else "Today" }}.</p>
   </div>
   <div class="page-actions">
-    {{ asof_group(pv, "/bank-reconciliation", {"entity": entity_code}) }}
-    {% if can_export %}<a class="btn btn-secondary" href="/bank-accounts.csv">{{ icon('download') }}Export</a>{% else %}<button type="button" class="btn btn-secondary" disabled>Export</button>{% endif %}
+    {{ asof_group(pv, "/bank-reconciliation") }}
+    {% if can_export %}<a class="btn btn-secondary" href="/bank-accounts.csv">{{ icon('download') }}Export</a>{% endif %}
   </div>
 </header>
 
@@ -22,22 +27,22 @@
     <div class="status-tile tone-neutral">
       <span class="label">Accounts to reconcile</span>
       <span class="note">With a live bank balance feed · {{ pv.label if pv else "Today" }}</span>
-      <span class="value placeholder-value">0</span>
+      <span class="value">{{ n(fed) }}</span>
     </div>
     <div class="status-tile tone-ok">
       <span class="label">Matched</span>
       <span class="note">Book and bank balance agree</span>
-      <span class="value placeholder-value">0</span>
+      <span class="value">{{ n(matched) }}</span>
     </div>
     <div class="status-tile tone-warn">
       <span class="label">Variance</span>
       <span class="note">Difference above threshold</span>
-      <span class="value placeholder-value">0</span>
+      <span class="value">{{ n(variance) }}</span>
     </div>
     <div class="status-tile tone-info">
       <span class="label">Not yet fed</span>
-      <span class="note">No bank balance available</span>
-      <span class="value">{{ n(account_count or 0) }}</span>
+      <span class="note">Book balance only (BC)</span>
+      <span class="value">{{ n(not_fed) }}</span>
     </div>
   </div>
 </section>
@@ -45,18 +50,15 @@
 <section class="panel-white" aria-label="Reconciliation table">
   <div class="panel-head">
     <h2>Accounts</h2>
-    <span class="meta">Bank balances are not stored yet. Changing as-at updates the period label for when feeds arrive.</span>
+    <span class="meta">Book balances are live from Business Central. Bank balances stay blank until a feed is assigned.</span>
   </div>
-  <div class="coming-panel">
-    <strong>Reconciliation is ready in the shell</strong>
-    <p>When Mono or statement balances arrive, this table will list each account with book balance, bank balance, variance and last matched time for {{ pv.label if pv else "Today" }}. Until then every variance count is 0.</p>
-    <a class="btn btn-secondary" href="/bank-accounts" data-prefetch>{{ icon('bank') }}Open accounts register</a>
-  </div>
-  <div class="table-wrap mid mt">
+  {% if rows %}
+  <div class="table-wrap tall">
     <table class="data">
       <thead>
         <tr>
           <th>Account name</th>
+          <th>Company</th>
           <th>Bank</th>
           <th class="num">Book balance</th>
           <th class="num">Bank balance</th>
@@ -65,11 +67,31 @@
         </tr>
       </thead>
       <tbody>
+        {% for row in rows %}
         <tr>
-          <td colspan="6" class="muted" style="text-align:center;padding:1.5rem">No reconciliation rows yet. 0 matched · 0 variance · as at {{ pv.label if pv else "Today" }}.</td>
+          <td><a class="table-link" href="/bank-accounts/{{ row.bank_account_id }}" data-prefetch>{{ row.bank_name }}</a></td>
+          <td>{{ row.entity_name }}</td>
+          <td>{{ row.bank_institution }}</td>
+          <td class="num tabular">{{ row.book_balance_text }}</td>
+          <td class="num placeholder-value">Not available</td>
+          <td class="num placeholder-value">—</td>
+          <td>
+            <span class="status-inline">
+              <span class="dot dot-info" aria-hidden="true"></span>Not yet fed
+            </span>
+          </td>
         </tr>
+        {% endfor %}
       </tbody>
     </table>
   </div>
+  <p class="table-note">{{ n(rows|length) }} account{% if rows|length != 1 %}s{% endif %} shown · {{ n(matched) }} matched · {{ n(variance) }} variance · as at {{ pv.label if pv else "Today" }}.</p>
+  {% else %}
+  <div class="coming-panel">
+    <strong>No accounts loaded</strong>
+    <p>When Business Central accounts are in the register, they appear here with book balances for {{ pv.label if pv else "Today" }}.</p>
+    <a class="btn btn-secondary" href="/bank-accounts/register" data-prefetch>{{ icon('bank') }}Open accounts register</a>
+  </div>
+  {% endif %}
 </section>
 {% endblock %}

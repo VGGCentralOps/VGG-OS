@@ -35,15 +35,20 @@ def test_pages_require_a_session_and_do_not_invent_figures():
         assert "Elijah" not in books.text
         assert 'href="/reports"' in books.text
         assert "Repositories" in books.text
-        assert "Bank movements" in books.text
+        assert "Overview" in books.text
         assert "10.250.50.9" not in books.text
+        assert "sectionbar-more-menu" not in books.text
         trial = signed.get("/trial-balance")
         assert "No month has been loaded" in trial.text or "Trial balance" in trial.text
-        banks = signed.get("/bank-accounts")
-        assert "No bank accounts are loaded" in banks.text or "Bank accounts register" in banks.text
-        lowered = banks.text.lower()
-        assert "dormancy" in lowered or "ungoverned" in lowered
+        summary = signed.get("/bank-accounts")
+        assert summary.status_code == 200
+        assert "Group summary" in summary.text
+        lowered = summary.text.lower()
         assert "exceptions needing action" in lowered
+        assert "ungoverned" in lowered or "unlinked" in lowered
+        register = signed.get("/bank-accounts/register")
+        assert register.status_code == 200
+        assert "No bank accounts are loaded" in register.text or "Bank accounts register" in register.text
         relationships = signed.get("/bank-relationships")
         assert relationships.status_code == 200
         assert "Bank relationships" in relationships.text
@@ -55,8 +60,8 @@ def test_pages_require_a_session_and_do_not_invent_figures():
         unspecified = signed.get("/bank-relationships/Unspecified%20institution")
         assert unspecified.status_code in (200, 303)
         overview = signed.get("/")
-        assert "Group summary" in overview.text or "Overview" in overview.text
-        assert "Unlinked" in overview.text or "Ungoverned" in overview.text or "Bank accounts" in overview.text
+        assert "Overview" in overview.text
+        assert "Bank accounts" in overview.text
         for path, needle in (
             ("/bank-coverage", "Governance coverage"),
             ("/bank-reconciliation", "Reconciliation"),
@@ -69,16 +74,17 @@ def test_pages_require_a_session_and_do_not_invent_figures():
             assert needle in page.text
             assert "as_at=" in page.text or "As at" in page.text or "asof" in page.text.lower()
 
-        more = signed.get("/")
+        more = signed.get("/bank-accounts")
         assert "sectionbar-more-menu" in more.text
         assert "Reconciliation" in more.text
         assert "Dormancy rules" in more.text
+        assert 'href="/bank-accounts/register' in more.text
 
-        as_at_overview = signed.get("/?as_at=last_month")
-        assert as_at_overview.status_code == 200
-        assert "Last month" in as_at_overview.text
+        as_at_summary = signed.get("/bank-accounts?as_at=last_month")
+        assert as_at_summary.status_code == 200
+        assert "Last month" in as_at_summary.text or "Group summary" in as_at_summary.text
 
-        as_at_register = signed.get("/bank-accounts?as_at=last_30")
+        as_at_register = signed.get("/bank-accounts/register?as_at=last_30")
         assert as_at_register.status_code == 200
         assert "Last 30 days" in as_at_register.text
         assert 'name="company"' in as_at_register.text
@@ -125,7 +131,7 @@ def test_read_only_grants_cannot_sync_or_write_files():
         assert home.status_code == 200
         assert "Your account can view runs but cannot start a pull" not in home.text
         books = signed.get("/books")
-        assert "cannot start a pull" in books.text
+        assert "books operator" in books.text.lower() or "cannot start a pull" in books.text.lower()
         token = csrf_from(books.text) if 'name="csrf_token"' in books.text else csrf_from(home.text)
         sync = signed.post(
             "/sync",

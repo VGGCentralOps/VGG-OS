@@ -14,7 +14,7 @@
   </div>
   <div class="page-actions">
     {{ asof_group(pv, "/bank-coverage", {"entity": entity_code}) }}
-    <a class="btn btn-secondary" href="/bank-accounts" data-prefetch>Accounts register</a>
+    <a class="btn btn-secondary" href="/bank-accounts/register" data-prefetch>Accounts register</a>
   </div>
 </header>
 
@@ -56,7 +56,7 @@
 
 <div class="split-2">
   <section class="panel-white">
-    <div class="panel-head"><h2>By data route</h2><a href="/bank-accounts" data-prefetch>Open register</a></div>
+    <div class="panel-head"><h2>By data route</h2><a href="/bank-accounts/register" data-prefetch>Open register</a></div>
     <ul class="coverage-list">
       {% for label, count in cov.by_route or [] %}
       <li><span>{{ label }}</span><span class="tabular">{{ n(count) }}</span></li>
@@ -95,17 +95,17 @@
         <tr>
           <td>Unlinked (awaiting route)</td>
           <td class="num">{{ n(ex.unlinked or 0) }}</td>
-          <td><a class="table-link" href="/bank-accounts?route=Awaiting+route" data-prefetch>View in register</a></td>
+          <td><a class="table-link" href="/bank-accounts/register?route=Awaiting+route" data-prefetch>View in register</a></td>
         </tr>
         <tr>
           <td>Needs re-authorisation / stale</td>
           <td class="num">{{ n(ex.stale or 0) }}</td>
-          <td><a class="table-link" href="/bank-accounts?sync=Failed" data-prefetch>View in register</a></td>
+          <td><a class="table-link" href="/bank-accounts/register?sync=Failed" data-prefetch>View in register</a></td>
         </tr>
         <tr>
           <td>Ungoverned (no owner)</td>
           <td class="num">{{ n(ex.ungoverned or 0) }}</td>
-          <td><a class="table-link" href="/bank-accounts?owner=(ungoverned)" data-prefetch>View in register</a></td>
+          <td><a class="table-link" href="/bank-accounts/register?owner=(ungoverned)" data-prefetch>View in register</a></td>
         </tr>
         <tr>
           <td>Uncovered banks</td>
