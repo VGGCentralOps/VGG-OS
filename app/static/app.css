@@ -1685,14 +1685,15 @@ a.status-tile:hover { border-color: #CFDDE3; }
   min-height: 32px; padding: 0 12px; font-size: 12px; border-radius: 8px;
 }
 
-.sectionbar-more { position: relative; display: flex; align-items: stretch; }
+.sectionbar-more { position: relative; display: flex; align-items: stretch; z-index: 50; }
 .sectionbar-more-btn {
   display: inline-flex; align-items: center; gap: 6px;
   background: transparent; border: 0; cursor: pointer; font: inherit; color: inherit;
 }
-.sectionbar-more-btn svg { width: 14px; height: 14px; transform: rotate(90deg); }
+.sectionbar-more-btn svg { width: 14px; height: 14px; transform: rotate(-90deg); }
+.sectionbar-more.is-open .sectionbar-more-btn svg { transform: rotate(90deg); }
 .sectionbar-more-menu {
-  position: absolute; top: calc(100% + 4px); left: 0; z-index: 40;
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 80;
   min-width: 250px; padding: 6px;
   background: #FFFFFF; border: 1px solid #E6ECEF; border-radius: 12px;
   box-shadow: 0 2px 4px rgba(1, 48, 66, 0.06), 0 12px 28px rgba(1, 48, 66, 0.16);

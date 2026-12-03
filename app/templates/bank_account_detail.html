@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% from "_fmt.html" import when, n %}
-{% from "_asof.html" import asof_group %}
+{% from "_asof.html" import asof_group with context %}
 {% block title %}{{ account.bank_name }} · VGG OS{% endblock %}
 {% block body %}
 {% set owner = account.accountable_owner or "" %}

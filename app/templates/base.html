@@ -38,8 +38,8 @@
   <link rel="icon" href="/static/favicon.png">
   {% if csrf is defined %}<meta name="csrf-token" content="{{ csrf }}">{% endif %}
   <script src="/static/theme.js?v=17"></script>
-  <link rel="stylesheet" href="/static/app.css?v=40">
-  <script src="/static/nav.js?v=40" defer></script>
+  <link rel="stylesheet" href="/static/app.css?v=41">
+  <script src="/static/nav.js?v=41" defer></script>
 </head>
 <body class="app">
 <div class="progress" id="progress" aria-hidden="true"></div>
@@ -118,7 +118,7 @@
         <a class="sectionbar-tab{% if relationships_active %} is-active{% endif %}" href="/bank-relationships{% if period_view and period_view.key %}?as_at={{ period_view.key }}{% endif %}" data-prefetch{% if relationships_active %} aria-current="page"{% endif %}>Bank relationships</a>
         <a class="sectionbar-tab{% if coverage_active %} is-active{% endif %}" href="/bank-coverage{% if period_view and period_view.key %}?as_at={{ period_view.key }}{% endif %}" data-prefetch{% if coverage_active %} aria-current="page"{% endif %}>Governance coverage</a>
         <div class="sectionbar-more" data-section-more>
-          <button type="button" class="sectionbar-tab sectionbar-more-btn{% if recon_active or statements_active or tasks_active or dormancy_active %} is-active{% endif %}" aria-haspopup="menu" aria-expanded="false" data-section-more-btn>More{{ icon('more') }}</button>
+          <button type="button" class="sectionbar-tab sectionbar-more-btn{% if recon_active or statements_active or tasks_active or dormancy_active %} is-active{% endif %}" aria-haspopup="menu" aria-expanded="false" data-section-more-btn>More{{ icon('chevron-left') }}</button>
           {% set as_q = ('?as_at=' ~ period_view.key) if period_view and period_view.key else '' %}
           <div class="sectionbar-more-menu" role="menu" hidden>
             <a class="sectionbar-more-item{% if summary_active %} is-current{% endif %}" role="menuitem" href="/bank-accounts{{ as_q }}" data-prefetch>

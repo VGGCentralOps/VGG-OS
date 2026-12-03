@@ -2,7 +2,7 @@
 {% from "_icons.html" import icon %}
 {% from "_chip.html" import chip %}
 {% from "_fmt.html" import n, when %}
-{% from "_asof.html" import asof_group %}
+{% from "_asof.html" import asof_group with context %}
 {% block title %}Tasks and escalations · VGG OS{% endblock %}
 {% block body %}
 {% set no_feed = grouped["IN_BC_NO_FEED"] if grouped else [] %}

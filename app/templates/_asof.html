@@ -1,8 +1,14 @@
-{# As-at period chips. period_view comes from app.period_scope.read_as_of. #}
+{# As-at period chips. Import with: {% from "_asof.html" import asof_group with context %} #}
 {% macro asof_group(period_view, path, preserve=None) -%}
 {%- set preserve = preserve or {} -%}
+{%- set choices = as_of_choices if as_of_choices is defined else [
+  ("today", "Today"),
+  ("last_week", "Last week"),
+  ("last_month", "Last month"),
+  ("month_end", "Month-end"),
+] -%}
 <div class="asof-group" role="group" aria-label="As-at period">
-  {% for key, label in as_of_choices %}
+  {% for key, label in choices %}
   {% if key in ('today', 'last_week', 'last_month', 'month_end') %}
   <a class="asof-btn{% if period_view and period_view.key == key %} is-active{% endif %}"
      href="{{ path }}?as_at={{ key }}{% for pk, pv in preserve.items() if pv %}&amp;{{ pk }}={{ pv|urlencode }}{% endfor %}"
