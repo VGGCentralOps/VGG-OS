@@ -1385,11 +1385,13 @@ html[data-theme="dark"] .gate-panel {
 
 /* ---------- Prototype: section top bar ---------- */
 .sectionbar {
+  position: relative; z-index: 30;
   display: flex; flex-wrap: nowrap; align-items: stretch;
   min-height: var(--sectionbar-h);
   padding: 0 28px;
   background: var(--navy);
   color: #fff;
+  overflow: visible;
 }
 .sectionbar-brand {
   flex: none; display: flex; flex-direction: column; justify-content: center; gap: 1px;
@@ -1407,12 +1409,7 @@ html[data-theme="dark"] .gate-panel {
 .sectionbar-tabs {
   flex: 1 1 auto; min-width: 0;
   display: flex; flex-wrap: nowrap; align-items: stretch; gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-.sectionbar-tabs::-webkit-scrollbar {
-  display: none;
+  overflow: visible;
 }
 .sectionbar-tab {
   flex: none; display: inline-flex; align-items: center;
