@@ -440,7 +440,15 @@ def filter_register_rows(
         out = [r for r in out if (r.get("account_type") or "").lower() == key]
     if status:
         key = status.strip().lower()
-        out = [r for r in out if (r.get("lifecycle_status") or "").lower() == key]
+        # Design labels (Active / Inactive / Dormant) map onto lifecycle_status.
+        aliases = {
+            "active": {"open"},
+            "inactive": {"missing from erp list", "inactive"},
+            "dormant": {"dormant"},
+            "closed": {"closed"},
+        }
+        accepted = aliases.get(key, {key})
+        out = [r for r in out if (r.get("lifecycle_status") or "").lower() in accepted]
     if owner:
         key = owner.strip().lower()
         if key == "(ungoverned)":
@@ -455,7 +463,16 @@ def filter_register_rows(
         out = [r for r in out if (r.get("route_status") or "").lower() == key]
     if sync:
         key = sync.strip().lower()
-        out = [r for r in out if (r.get("sync_status") or "").lower() == key]
+        # Prototype "Sync health" also lists route-waiting states.
+        if key in {"awaiting data route", "awaiting route"}:
+            out = [
+                r
+                for r in out
+                if "awaiting" in (r.get("route_status") or "").lower()
+                or "awaiting" in (r.get("sync_status") or "").lower()
+            ]
+        else:
+            out = [r for r in out if (r.get("sync_status") or "").lower() == key]
     if q:
         needle = q.strip().lower()
         out = [
@@ -499,6 +516,41 @@ def register_coverage(rows: list[dict]) -> dict:
         "synced_count": by_sync.get("Synced", 0),
         "ungoverned": ungoverned,
         "total": len(rows),
+    }
+
+
+def lifecycle_display(status: str | None) -> str:
+    """Prototype register labels for lifecycle_status."""
+    raw = (status or "").strip()
+    return {
+        "Open": "Active",
+        "Missing from ERP list": "Inactive",
+        "Closed": "Closed",
+        "Dormant": "Dormant",
+    }.get(raw, raw or "—")
+
+
+def register_overview(rows: list[dict]) -> dict:
+    """Overview tiles on Accounts register (Total / Active / Inactive or dormant / Closed)."""
+    total = len(rows)
+    active = sum(1 for row in rows if row.get("lifecycle_status") == "Open")
+    closed = sum(1 for row in rows if row.get("lifecycle_status") == "Closed")
+    inactive = sum(1 for row in rows if row.get("lifecycle_status") == "Missing from ERP list")
+    dormant = sum(1 for row in rows if row.get("lifecycle_status") == "Dormant")
+    companies = len({row.get("entity_name") for row in rows if row.get("entity_name")})
+    banks = len({row.get("bank_institution") for row in rows if row.get("bank_institution")})
+    inactive_or_dormant = inactive + dormant
+    return {
+        "total": total,
+        "active": active,
+        "inactive": inactive,
+        "dormant": dormant,
+        "inactive_or_dormant": inactive_or_dormant,
+        "closed": closed,
+        "companies": companies,
+        "banks": banks,
+        "active_pct": round((active * 100) / total) if total else 0,
+        "closed_pct": round((closed * 100) / total) if total else 0,
     }
 
 
@@ -581,19 +633,30 @@ def bank_relationships(conn, entity_code: str | None = ADVANCLY_ENTITY_CODE, unm
                 "currencies": sorted(bucket["currencies"]),
             }
         )
-    banks.sort(key=lambda item: (-item["accounts"], item["name"].lower()))
+    banks.sort(key=lambda item: (-item["balance_lcy"], -item["accounts"], item["name"].lower()))
     synced = sum(1 for row in rows if row.get("sync_status") == "Synced")
     awaiting_route = sum(
         1 for row in rows if (row.get("route_status") or "") in ("Awaiting route", "Unlinked")
     )
     failed_sync = sum(1 for row in rows if (row.get("sync_status") or "") in ("Failed", "Partial", "Stale"))
     coverage = register_coverage(rows)
+    active_count = sum(1 for row in rows if row.get("active"))
+    inactive_count = sum(1 for row in rows if not row.get("active"))
+    dormant_count = sum(1 for b in banks for _ in range(int(b.get("dormant") or 0)))
+    closed_count = sum(int(b.get("closed") or 0) for b in banks)
+    subsidiary_count = len({row.get("entity_name") for row in rows if row.get("entity_name")})
+    largest = banks[0] if banks else None
     return {
         "banks": banks,
         "account_count": len(rows),
         "bank_count": len(banks),
-        "active_count": sum(1 for row in rows if row.get("active")),
-        "inactive_count": sum(1 for row in rows if not row.get("active")),
+        "active_count": active_count,
+        "inactive_count": inactive_count,
+        "dormant_count": dormant_count,
+        "closed_count": closed_count,
+        "subsidiary_count": subsidiary_count,
+        "largest_bank_name": largest["name"] if largest else "—",
+        "largest_bank_share_text": largest["share_text"] if largest else "—",
         "synced_count": synced,
         "awaiting_route_count": awaiting_route,
         "failed_sync_count": failed_sync,

@@ -38,8 +38,8 @@
   <link rel="icon" href="/static/favicon.png">
   {% if csrf is defined %}<meta name="csrf-token" content="{{ csrf }}">{% endif %}
   <script src="/static/theme.js?v=17"></script>
-  <link rel="stylesheet" href="/static/app.css?v=41">
-  <script src="/static/nav.js?v=41" defer></script>
+  <link rel="stylesheet" href="/static/app.css?v=42">
+  <script src="/static/nav.js?v=42" defer></script>
 </head>
 <body class="app">
 <div class="progress" id="progress" aria-hidden="true"></div>
@@ -194,7 +194,7 @@
     </nav>
     {% endif %}
 
-    {% if (entities or period_pair) and not summary_active %}
+    {% if (entities or period_pair) and not summary_active and not banks_governance %}
     <div class="contextbar" id="contextbar" aria-label="Reporting context">
       <div class="context-item context-entity">
         <span class="context-label">Company</span>

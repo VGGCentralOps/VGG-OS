@@ -4,6 +4,7 @@
 {% block title %}Bank relationships · VGG OS{% endblock %}
 {% block body %}
 {% set pv = period_view %}
+{% set company_total = (shell_entities|length) if shell_entities else report.subsidiary_count %}
 <header class="page-head">
   <div class="page-head-copy">
     <h1>Bank relationships</h1>
@@ -39,48 +40,49 @@
 
 <section class="panel" aria-label="Overview">
   <h2>Overview</h2>
-  <div class="status-grid">
-    <div class="status-tile tone-neutral">
-      <span class="label">Banks</span>
-      <span class="note">Banking relationships</span>
+  <div class="kpi-stack-grid">
+    <article class="kpi-stack">
+      <span class="label">Total group balance</span>
+      <span class="note">{% if pv %}As at {{ pv.label }}{% else %}NGN equivalent{% endif %}{% if report.usd_equivalent_text %}. {{ report.usd_equivalent_text }}{% endif %}</span>
+      <span class="value">{{ report.total_balance_text }}</span>
+    </article>
+    <article class="kpi-stack">
+      <span class="label">Money in</span>
+      <span class="note">{% if pv and pv.tx_count %}{{ pv.label }}, {{ n(pv.tx_count) }} transactions{% else %}{{ pv.label if pv else "Last 30 days" }}. Not available until bank feeds are live{% endif %}</span>
+      <span class="value placeholder-value">{{ pv.money_in_text if pv and pv.money_in_text else "0" }}</span>
+    </article>
+    <article class="kpi-stack">
+      <span class="label">Money out</span>
+      <span class="note">{% if pv and pv.tx_count %}{{ pv.label }}, {{ n(pv.tx_count) }} transactions{% else %}{{ pv.label if pv else "Last 30 days" }}. Not available until bank feeds are live{% endif %}</span>
+      <span class="value placeholder-value">{{ pv.money_out_text if pv and pv.money_out_text else "0" }}</span>
+    </article>
+    <article class="kpi-stack">
+      <span class="label">Largest banking relationship</span>
+      <span class="note">{% if report.largest_bank_share_text and report.largest_bank_share_text != '—' %}{{ report.largest_bank_share_text }} of group balance{% else %}By total balance{% endif %}</span>
+      <span class="value">{{ report.largest_bank_name }}</span>
+    </article>
+  </div>
+  <div class="status-grid status-grid-minor mt">
+    <div class="status-tile tone-info">
+      <span>
+        <span class="label">Total banks</span>
+        <span class="note">Distinct banks used across VGG</span>
+      </span>
       <span class="value">{{ n(report.bank_count) }}</span>
     </div>
-    <div class="status-tile tone-neutral">
-      <span class="label">Accounts</span>
-      <span class="note">Monitored in the register</span>
+    <div class="status-tile tone-ok">
+      <span>
+        <span class="label">Total accounts</span>
+        <span class="note">{{ n(report.active_count) }} active, {{ n(report.inactive_count) }} inactive{% if report.dormant_count %}, {{ n(report.dormant_count) }} dormant{% endif %}{% if report.closed_count %}, {{ n(report.closed_count) }} closed{% endif %}</span>
+      </span>
       <span class="value">{{ n(report.account_count) }}</span>
     </div>
-    <div class="status-tile tone-ok">
-      <span class="label">Active</span>
-      <span class="note">Marked active in BC</span>
-      <span class="value">{{ n(report.active_count) }}</span>
-    </div>
-    <div class="status-tile tone-warn">
-      <span class="label">Inactive</span>
-      <span class="note">Not marked active</span>
-      <span class="value">{{ n(report.inactive_count) }}</span>
-    </div>
-    <div class="status-tile tone-info">
-      <span class="label">Total balance (LCY)</span>
-      <span class="note">Sum of available book balances</span>
-      <span class="value">{{ report.total_balance_text }}</span>
-    </div>
-  </div>
-  <div class="status-grid mt">
-    <div class="status-tile tone-neutral">
-      <span class="label">Money in</span>
-      <span class="note">{{ pv.label if pv else "Last 30 days" }}</span>
-      <span class="value placeholder-value">{{ pv.money_in_text if pv else "0" }}</span>
-    </div>
-    <div class="status-tile tone-neutral">
-      <span class="label">Money out</span>
-      <span class="note">{{ pv.label if pv else "Last 30 days" }}</span>
-      <span class="value placeholder-value">{{ pv.money_out_text if pv else "0" }}</span>
-    </div>
-    <div class="status-tile tone-neutral">
-      <span class="label">Transactions</span>
-      <span class="note">{{ pv.money_note if pv else "Bank activity feeds" }}</span>
-      <span class="value placeholder-value">{{ n(pv.tx_count if pv else 0) }}</span>
+    <div class="status-tile tone-orange">
+      <span>
+        <span class="label">Subsidiaries covered</span>
+        <span class="note">{% if company_total %}{{ n(report.subsidiary_count) }} of {{ n(company_total) }}. Each has at least one bank account{% else %}Companies holding accounts{% endif %}</span>
+      </span>
+      <span class="value">{% if company_total %}{{ n(report.subsidiary_count) }} of {{ n(company_total) }}{% else %}{{ n(report.subsidiary_count) }}{% endif %}</span>
     </div>
   </div>
 </section>
@@ -103,10 +105,10 @@
           <th>Bank</th>
           <th class="num">Subsidiaries</th>
           <th class="num">Accounts</th>
-          <th class="num">Total balance (LCY)</th>
-          <th>Share of balance</th>
-          <th class="num">Money in</th>
-          <th class="num">Money out</th>
+          <th class="num">Total balance (NGN)</th>
+          <th class="num">Share of group balance</th>
+          <th class="num">Money in (NGN)</th>
+          <th class="num">Money out (NGN)</th>
           <th>Account status</th>
         </tr>
       </thead>
@@ -117,7 +119,7 @@
           <td class="num">{{ n(row.subsidiaries) }}</td>
           <td class="num">{{ n(row.accounts) }}</td>
           <td class="num tabular">{{ row.balance_text }}</td>
-          <td>
+          <td class="num">
             <div class="share-bar">
               <span class="track"><span class="fill" data-share="{{ row.share }}"></span></span>
               <span>{{ row.share_text }}</span>
@@ -137,10 +139,10 @@
       <tfoot>
         <tr>
           <td>Total</td>
-          <td class="num">{{ n(report.banks|sum(attribute='subsidiaries')) }}</td>
+          <td class="num">{{ n(report.subsidiary_count) }}</td>
           <td class="num">{{ n(report.account_count) }}</td>
           <td class="num tabular">{{ report.total_balance_text }}</td>
-          <td></td>
+          <td class="num"></td>
           <td class="num placeholder-value">0</td>
           <td class="num placeholder-value">0</td>
           <td>{{ n(report.active_count) }} active · {{ n(report.inactive_count) }} inactive</td>

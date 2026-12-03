@@ -273,7 +273,7 @@
       if (registerCount) {
         registerCount.textContent =
           shown + " account" + (shown === 1 ? "" : "s") +
-          " shown. Balances are Business Central book balances.";
+          " shown. Balances are closing balances for the selected period.";
       }
     });
   }

@@ -15,6 +15,7 @@ from app.queries import (
     _normalize_account_type,
     exception_counts,
     filter_register_rows,
+    register_overview,
 )
 from app.redact import redact
 from app.sync_service import month_slices
@@ -209,6 +210,12 @@ def test_register_filters_and_exception_buckets():
     assert len(filter_register_rows(rows, owner="(ungoverned)")) == 1
     assert len(filter_register_rows(rows, bank="Access Bank")) == 1
     assert len(filter_register_rows(rows, q="30••")) == 1
+    assert len(filter_register_rows(rows, status="Active")) == 2
+    assert len(filter_register_rows(rows, sync="Awaiting data route")) == 1
+    overview = register_overview(rows)
+    assert overview["total"] == 2
+    assert overview["active"] == 2
+    assert overview["closed"] == 0
     counts = exception_counts(rows, [{"mismatch_code": "FEED_WITHOUT_BC"}])
     assert counts["ungoverned"] == 1
     assert counts["unknown"] == 1

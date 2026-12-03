@@ -38,6 +38,7 @@ from app.queries import (
     open_tasks,
     overview_board,
     register_coverage,
+    register_overview,
     register_row,
     register_rows,
     report_catalogue,
@@ -717,7 +718,7 @@ def create_app(settings: Settings | None = None, appraisal=None, jwks=None, limi
         # PRD SEC-03: numbers stay masked on the register; reveal is one-account timed (PRM-02).
         period_view = read_as_of(request, default="last_30")
         with db() as conn:
-            entities, active, entity_code = active_scope(request, conn)
+            active_scope(request, conn)
             # Accounts register is the group inventory; company filter narrows rows.
             all_rows = register_rows(conn, GROUP_ENTITY_CODE, unmask=False)
             filters = {
@@ -736,6 +737,7 @@ def create_app(settings: Settings | None = None, appraisal=None, jwks=None, limi
                 key = filters["company"].lower()
                 rows = [r for r in rows if (r.get("entity_name") or "").lower() == key]
             coverage = register_coverage(all_rows)
+            overview = register_overview(all_rows)
             tasks = open_tasks(conn, GROUP_ENTITY_CODE)
             exceptions = exception_counts(all_rows, tasks)
             rule = dormancy_rule(conn)
@@ -744,19 +746,21 @@ def create_app(settings: Settings | None = None, appraisal=None, jwks=None, limi
                 session.principal_id,
                 "BANK_REGISTER_VIEW",
                 "bank_register",
-                entity_code,
+                GROUP_ENTITY_CODE,
                 {"filters": {k: v for k, v in filters.items() if v}, "rows": len(rows)},
             )
             conn.commit()
+        sync_options = sorted({r["sync_status"] for r in all_rows if r.get("sync_status")})
+        if any("awaiting" in (r.get("route_status") or "").lower() for r in all_rows):
+            if "Awaiting data route" not in sync_options:
+                sync_options.append("Awaiting data route")
         filter_options = {
             "companies": sorted({r["entity_name"] for r in all_rows if r.get("entity_name")}),
             "banks": sorted({r["bank_institution"] for r in all_rows}),
             "types": sorted({r["account_type"] for r in all_rows}),
-            "statuses": sorted({r["lifecycle_status"] for r in all_rows}),
-            "owners": sorted({r["accountable_owner"] for r in all_rows if r.get("accountable_owner")}),
+            "statuses": ["Active", "Inactive", "Dormant", "Closed"],
             "currencies": sorted({r["currency_code"] for r in all_rows if r.get("currency_code")}),
-            "routes": sorted({r["route_status"] for r in all_rows}),
-            "syncs": sorted({r["sync_status"] for r in all_rows}),
+            "syncs": sync_options,
         }
         return page(
             request,
@@ -765,6 +769,7 @@ def create_app(settings: Settings | None = None, appraisal=None, jwks=None, limi
             rows=rows,
             all_rows=all_rows,
             coverage=coverage,
+            overview=overview,
             exceptions=exceptions,
             filters=filters,
             filter_options=filter_options,
@@ -772,9 +777,12 @@ def create_app(settings: Settings | None = None, appraisal=None, jwks=None, limi
             period_view=period_view,
             date_from=(request.query_params.get("from") or "").strip(),
             date_to=(request.query_params.get("to") or "").strip(),
-            shell_entities=entities,
-            active_entity=active,
-            entity_code=entity_code,
+            # Register is a group inventory with its own company filter; do not
+            # surface the finance company/period strip on this screen.
+            shell_entities=[],
+            active_entity=None,
+            entity_code=GROUP_ENTITY_CODE,
+            shell_period=None,
             can_reveal="bank:unmask" in session.scopes,
         )
 
@@ -920,13 +928,15 @@ def create_app(settings: Settings | None = None, appraisal=None, jwks=None, limi
                         "inactive": bucket["inactive"],
                         "dormant": 0,
                         "closed": bucket["closed"],
+                        "balance_lcy": bucket["balance_lcy"],
                         "balance_text": money_text(bucket["balance_lcy"]),
                         "share": float(share),
                         "share_text": f"{share.quantize(Decimal('0.1'))}%",
                         "entries": bucket["entries"],
                     }
                 )
-            banks.sort(key=lambda item: (-item["accounts"], item["name"].lower()))
+            banks.sort(key=lambda item: (-item.get("balance_lcy", 0), -item["accounts"], item["name"].lower()))
+            largest = banks[0] if banks else None
             report = {
                 **report,
                 "banks": banks,
@@ -934,6 +944,10 @@ def create_app(settings: Settings | None = None, appraisal=None, jwks=None, limi
                 "bank_count": len(banks),
                 "active_count": sum(1 for r in filtered_rows if r.get("active")),
                 "inactive_count": sum(1 for r in filtered_rows if not r.get("active")),
+                "closed_count": sum(int(b.get("closed") or 0) for b in banks),
+                "subsidiary_count": len({r.get("entity_name") for r in filtered_rows if r.get("entity_name")}),
+                "largest_bank_name": largest["name"] if largest else "—",
+                "largest_bank_share_text": largest["share_text"] if largest else "—",
                 "total_balance_text": money_text(total if total else None),
                 "rows": filtered_rows,
             }
